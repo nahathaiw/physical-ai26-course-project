@@ -41,7 +41,10 @@ SIM_VENV_PATH="${ROOT}/.venv-sim6"
 UPLOAD=1                 # 1 = push dataset + policy to the Hugging Face Hub
 RECORD_ONLY=0            # 1 = stop after recording + upload + verify (e.g. a top-up dataset)
 SKIP_VERIFY=0            # 1 = skip ingest/verify (e.g. same dataset already verified by another round)
-WAIT_FOR=""              # "<round>:<step>" to wait for first, e.g. "r2_evalaligned:record"
+WAIT_FOR=""              # "<round>:<step> ..." to wait for first, e.g. "r2_evalaligned:record"
+MERGE_FROM=""            # "<dataset> <dataset> ...": build this round's dataset by merging local datasets (no recording)
+POLICY_FROM=""           # "<round>": evaluate that round's trained checkpoint instead of training
+ACTION_HORIZON=""        # rollout --policy_action_horizon (actions run per policy inference); empty = trained value
 # shellcheck disable=SC1090
 source "${CFG}"
 # Fallback overrides (set by supervise.sh after a failure): fewer parallel envs, run alone.
@@ -54,6 +57,7 @@ DATA_DIR="datasets/${HF_USER}/${DATA_NAME}"
 JOB="${ROUND}_${POLICY_TYPE}"
 TRAIN_DIR="outputs/train/${JOB}"
 CKPT="${TRAIN_DIR}/checkpoints/last/pretrained_model"
+[ -n "${POLICY_FROM}" ] && CKPT="outputs/train/${POLICY_FROM}_${POLICY_TYPE}/checkpoints/last/pretrained_model"
 OUT="experiments/results/${ROUND}"
 STORE="stores/${DATA_NAME}"
 mkdir -p "${OUT}/.done"
@@ -89,13 +93,13 @@ clean_env() { env -u CONDA_PREFIX -u CONDA_DEFAULT_ENV -u CONDA_SHLVL -u CONDA_P
 sim() { clean_env PYTHONUNBUFFERED=1 SIM_VENV="${SIM_VENV_PATH}" bash -c "source scripts/sim_env.sh >/dev/null && $*"; }
 gen() { clean_env PYTHONUNBUFFERED=1 PATH="${ROOT}/.venv/bin:${CLEAN_PATH}" bash -c "$*"; }
 
-if [ -n "${WAIT_FOR}" ]; then
-    W_MARK="experiments/results/${WAIT_FOR%%:*}/.done/${WAIT_FOR##*:}"
+for W in ${WAIT_FOR}; do
+    W_MARK="experiments/results/${W%%:*}/.done/${W##*:}"
     if [ ! -f "${W_MARK}" ]; then
-        echo "[$(date '+%F %T')] [${ROUND}] waiting for ${WAIT_FOR}" | tee -a "${OUT}/progress.log"
+        echo "[$(date '+%F %T')] [${ROUND}] waiting for ${W}" | tee -a "${OUT}/progress.log"
         while [ ! -f "${W_MARK}" ]; do sleep 60; done
     fi
-fi
+done
 
 cp "${CFG}" "${OUT}/round.env"
 [ -n "${RECORD_CFG}" ] && cp "${RECORD_CFG}" "${OUT}/record_cfg.json"
@@ -104,6 +108,21 @@ log "start: dataset=${DATA_NAME} policy=${POLICY_TYPE} steps=${TRAIN_STEPS} git=
 # ---- 1. record ---------------------------------------------------------------------------------
 if [ -n "${REUSE_DATASET}" ]; then
     log "record: skipped, reusing ${DATA_DIR}"
+elif [ -n "${MERGE_FROM}" ] && ! done_step record; then
+    log "record: merging ${MERGE_FROM} -> ${DATASET} (no new recording)"
+    rm -rf "${DATA_DIR}"
+    gen "python - ${MERGE_FROM} <<'EOF'
+import sys
+from lerobot.datasets.lerobot_dataset import LeRobotDataset
+from lerobot.datasets.dataset_tools import merge_datasets
+srcs = [LeRobotDataset('${HF_USER}/' + n, root='datasets/${HF_USER}/' + n) for n in sys.argv[1:]]
+for n, d in zip(sys.argv[1:], srcs):
+    print(f'{n}: {d.num_episodes} episodes')
+m = merge_datasets(srcs, output_repo_id='${HF_USER}/${DATASET}', output_dir='${DATA_DIR}')
+print(f'merged: {m.meta.total_episodes} episodes, {m.meta.total_frames} frames')
+EOF" > "${OUT}/record.log" 2>&1
+    tail -n 1 "${OUT}/record.log" | tee -a "${OUT}/progress.log"
+    mark record
 elif ! done_step record; then
     log "record: ${NUM_DEMOS} attempts, ${RECORD_NUM_ENVS} env(s), seed ${RECORD_SEED}, cfg=${RECORD_CFG:-course defaults}"
     RESUME=""
@@ -167,6 +186,11 @@ if [ "${RECORD_ONLY}" = 1 ]; then
 fi
 
 # ---- 4. train ----------------------------------------------------------------------------------
+if [ -n "${POLICY_FROM}" ] && ! done_step train; then
+    log "train: skipped, evaluating ${POLICY_FROM}'s checkpoint ${CKPT}"
+    cp "experiments/results/${POLICY_FROM}/wandb_url.txt" "${OUT}/wandb_url.txt" 2>/dev/null || true
+    mark train
+fi
 if ! done_step train; then
     log "train: ${POLICY_TYPE}, ${TRAIN_STEPS} steps, batch ${BATCH_SIZE}"
     rm -rf "${TRAIN_DIR}"
@@ -186,11 +210,12 @@ fi
 
 # ---- 5. rollout --------------------------------------------------------------------------------
 if ! done_step rollout; then
-    log "rollout: ${EVAL_ROUNDS} episodes, ${EVAL_NUM_ENVS} env(s), seed ${EVAL_SEED}"
+    HZ=""; [ -n "${ACTION_HORIZON}" ] && HZ="--policy_action_horizon=${ACTION_HORIZON}"
+    log "rollout: ${EVAL_ROUNDS} episodes, ${EVAL_NUM_ENVS} env(s), seed ${EVAL_SEED} ${HZ}"
     heavy_begin rollout
     sim "python scripts/rollout.py --task=${EVAL_FILE} --policy_type=lerobot-${POLICY_TYPE} \
         --policy_checkpoint_path=${CKPT} --device=cuda --enable_cameras --headless \
-        --eval_rounds=${EVAL_ROUNDS} --num_envs=${EVAL_NUM_ENVS} --seed=${EVAL_SEED}" > "${OUT}/rollout.log" 2>&1
+        --eval_rounds=${EVAL_ROUNDS} --num_envs=${EVAL_NUM_ENVS} --seed=${EVAL_SEED} ${HZ}" > "${OUT}/rollout.log" 2>&1
     heavy_end
     grep -a -o 'outputs/rollout/[0-9-]*\.jsonl' "${OUT}/rollout.log" | head -1 > "${OUT}/rollout_log_path.txt"
     cp "$(cat "${OUT}/rollout_log_path.txt")" "${OUT}/rollout.jsonl"
@@ -223,6 +248,8 @@ fi
     echo "- Dataset: ${HF_USER}/${DATA_NAME}: $(cat "${OUT}/dataset_stats.txt")"
     echo "- Policy: ${POLICY_TYPE} ${POLICY_ARGS}, ${TRAIN_STEPS} steps, batch ${BATCH_SIZE}; checkpoint ${CKPT}"
     echo "- W&B: $(cat "${OUT}/wandb_url.txt" 2>/dev/null)"
+    [ -n "${POLICY_FROM}" ] && echo "- Policy reused from round ${POLICY_FROM} (no training in this round)"
+    echo "- Action horizon at rollout: ${ACTION_HORIZON:-as trained}"
     echo "- Rollout: ${EVAL_ROUNDS} episodes, seed ${EVAL_SEED}, ${EVAL_FILE}: **$(cat "${OUT}/success_rate.txt")**"
     echo
     echo "## Verification (dataset vs. spec)"

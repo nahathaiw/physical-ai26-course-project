@@ -170,6 +170,14 @@ Results:
 - Added a diagnostic to `generate.py` (`_print_failure_details`): for every failed env, it prints each block's offset from the box, or "fell" / "in box". Future recordings only.
 - RAM at 03:19: 36 of 62 GB used (3 recordings in parallel).
 
+### Round 4 and action-horizon rollouts queued (04:17)
+
+- Harness options added: `MERGE_FROM` (build the round's dataset by merging local datasets with LeRobot's `merge_datasets`; tested on the two small test datasets: 3 + 4 → 7 episodes, verification columns kept), `POLICY_FROM` (evaluate another round's checkpoint, no training), `ACTION_HORIZON` (rollout `--policy_action_horizon`), several `WAIT_FOR` entries.
+- **Round 4** `r4_evalaligned_merged`: ACT on Round 2 + top-up r2b merged (~95 eval-aligned episodes). One change vs Round 2: dataset size. Waits for Round 2's verify and r2b to finish.
+- **Horizon rollouts** `r2_h50`, `r2_h25`: Round 2's trained ACT (chunk 100) re-planning every 50 / 25 actions instead of 100. No training. Chained one after another after Round 2's rollout, so at most 2–3 simulators run at once (each ~13 GB RAM).
+- Second supervisor `group7-supervisor2` covers r4, r2_h50, r2_h25 (same fallback levels).
+- Expected: Round 4 result ~9:30–10:30 (4 trainings share the GPU 5:20–7:00); h50 ~7:45, h25 ~8:15.
+
 **Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
 
 How to run with Isaac Sim 6 (simulator shell):
