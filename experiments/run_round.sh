@@ -171,6 +171,7 @@ fi
     echo '```'; grep -E 'RESULT|VIOLATION|WARNING|ERROR|episodes' "${OUT}/verify.txt" | head -30; echo '```'
     echo
     echo "## Compare (rollout vs. dataset coverage)"
-    echo '```'; grep -v -E '^\s*$' "${OUT}/compare.txt" | grep -v -i 'VIRTUAL_ENV' | tail -40; echo '```'
+    echo "Full report: compare.txt. Key lines per spec:"
+    echo '```'; grep -E '^Spec |^Runs |covered: |success: |^In distribution|success .* in distribution|^RESULT|^COMBINED' "${OUT}/compare.txt"; echo '```'
 } > "${OUT}/summary.md"
 log "finished: $(cat "${OUT}/success_rate.txt"); summary ${OUT}/summary.md"
