@@ -85,8 +85,8 @@ clean_env() { env -u CONDA_PREFIX -u CONDA_DEFAULT_ENV -u CONDA_SHLVL -u CONDA_P
     -u CONDA_EXE -u CONDA_PYTHON_EXE -u PYTHONPATH -u VIRTUAL_ENV -u LD_LIBRARY_PATH \
     PATH="${CLEAN_PATH}" HF_USER="${HF_USER}" "$@"; }
 # Simulator shell (Isaac Sim) and general shell (training / verification).
-sim() { clean_env SIM_VENV="${SIM_VENV_PATH}" bash -c "source scripts/sim_env.sh >/dev/null && $*"; }
-gen() { clean_env PATH="${ROOT}/.venv/bin:${CLEAN_PATH}" bash -c "$*"; }
+sim() { clean_env PYTHONUNBUFFERED=1 SIM_VENV="${SIM_VENV_PATH}" bash -c "source scripts/sim_env.sh >/dev/null && $*"; }
+gen() { clean_env PYTHONUNBUFFERED=1 PATH="${ROOT}/.venv/bin:${CLEAN_PATH}" bash -c "$*"; }
 
 if [ -n "${WAIT_FOR}" ]; then
     W_MARK="experiments/results/${WAIT_FOR%%:*}/.done/${WAIT_FOR##*:}"
