@@ -109,6 +109,32 @@ Results:
   - Checkpoint: `outputs/train/smoketest_act/checkpoints/last/pretrained_model` (test only).
 - Worth telling the TAs: other groups training on RTX 50-series GPUs will hit this too.
 
+### End-to-end check: rollout on Isaac Sim 6.0 ✅
+
+- `scripts/rollout.py` with the 1000-step test checkpoint, 3 episodes, headless: ran cleanly, **0/3** (expected for a test policy), printed the final success rate and wrote `outputs/rollout/20261215-013715.jsonl`.
+- With 1 env, a Toy Blocks rollout takes ~2–3 min per episode (60 s simulated). Use `--num_envs` to parallelize.
+- **Every stage of the course pipeline now works on this machine**: record → dataset → verify → train → rollout → compare.
+
+### Plan, specs and experiment harness (solo fallback track)
+
+- Decision (Nahathai): run the whole project solo tonight as a fallback; the group can redo it together later.
+- `PLAN.md`: goal, timeline until the 16:00 meeting, decision rules.
+- Key finding: the course's **recording defaults do not match the evaluation** (block start areas, light 4500–5500 vs 2500–8000, 5300–5900 K vs 3000–6500 K, wording 99/1 vs 50/50 name/color). Round 1 uses the defaults (baseline); round 2 aligns the recording with the evaluation.
+- Specs `my_specs/` (proposal, the group can change them):
+  - `object_pose.ttl`: per block, the eval start area (center ± 3 cm): green x 3.42–3.48, y 0.79–0.85; blue x 3.30–3.36, y 0.79–0.85; red x 3.36–3.42, y 0.69–0.75. 3×3 grid (2 cm cells), ≥ 3 episodes per cell.
+  - `image_augmentation.ttl`: intensity 2500–8000, temperature 3000–6500 K, 3×3 bins, ≥ 3 per cell.
+- Task config change: optional `TOYBLOCKS_RECORD_CFG` JSON override for the recording randomization (spec §5.4.3). Unset = shipped defaults; rollout never reads it.
+- Harness `experiments/`: `run_round.sh` (record → upload → verify → train → rollout → compare → summary; resumable with step markers), `run_chain.sh` (rounds in tmux session `group7`), round configs in `experiments/rounds/`, `experiments/record_cfgs/eval_aligned.json`.
+- Self-test round `r0_check` (4 eval-aligned attempts, 200 train steps, 5 rollouts, no uploads): all steps work. 4/4 recorded, verification and compare reports produced (coverage not met, as expected with 4 episodes), 0/5 rollout.
+  - Timing: recording 4 attempts in 4 parallel envs ≈ 8 min including startup; rollout 5 episodes in 5 envs ≈ 3 min.
+- Commits on `try-isaacsim6` (local, not pushed): `de078f3` (setup, specs, harness, plan, log), `6688868` (harness tweaks: 8 recording envs, 10 rollout envs).
+
+### Rounds 1–2 started (01:58)
+
+- `bash experiments/run_chain.sh r1_baseline r2_evalaligned` → tmux session `group7`.
+- Both rounds: 100 attempts, 8 parallel recording envs, ACT (chunk 100), 80k steps, batch 8; rollout 50 episodes, 10 envs, seed 42. Datasets and policies are pushed to the Hub as private repos; W&B project `toy_blocks_group7`.
+- r1_baseline: course-default recording, seed 1. r2_evalaligned: `record_cfgs/eval_aligned.json`, seed 2.
+
 **Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
 
 How to run with Isaac Sim 6 (simulator shell):
