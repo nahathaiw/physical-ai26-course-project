@@ -39,6 +39,8 @@ EVAL_NUM_ENVS=5
 EVAL_SEED=42
 SIM_VENV_PATH="${ROOT}/.venv-sim6"
 UPLOAD=1                 # 1 = push dataset + policy to the Hugging Face Hub
+SKIP_VERIFY=0            # 1 = skip ingest/verify (e.g. same dataset already verified by another round)
+WAIT_FOR=""              # "<round>:<step>" to wait for first, e.g. "r2_evalaligned:record"
 # shellcheck disable=SC1090
 source "${CFG}"
 DATASET="${DATASET:-toy_blocks_${ROUND}}"
@@ -50,6 +52,13 @@ CKPT="${TRAIN_DIR}/checkpoints/last/pretrained_model"
 OUT="experiments/results/${ROUND}"
 STORE="stores/${DATA_NAME}"
 mkdir -p "${OUT}/.done"
+
+# One runner per round at a time: a second invocation waits here, then skips finished steps.
+exec 9>"${OUT}/.lock"
+if ! flock -n 9; then
+    echo "[$(date '+%F %T')] [${ROUND}] another runner holds the lock; waiting" | tee -a "${OUT}/progress.log"
+    flock 9
+fi
 
 log() { echo "[$(date '+%F %T')] [${ROUND}] $*" | tee -a "${OUT}/progress.log"; }
 done_step() { [ -f "${OUT}/.done/$1" ]; }
@@ -64,6 +73,14 @@ clean_env() { env -u CONDA_PREFIX -u CONDA_DEFAULT_ENV -u CONDA_SHLVL -u CONDA_P
 # Simulator shell (Isaac Sim) and general shell (training / verification).
 sim() { clean_env SIM_VENV="${SIM_VENV_PATH}" bash -c "source scripts/sim_env.sh >/dev/null && $*"; }
 gen() { clean_env PATH="${ROOT}/.venv/bin:${CLEAN_PATH}" bash -c "$*"; }
+
+if [ -n "${WAIT_FOR}" ]; then
+    W_MARK="experiments/results/${WAIT_FOR%%:*}/.done/${WAIT_FOR##*:}"
+    if [ ! -f "${W_MARK}" ]; then
+        echo "[$(date '+%F %T')] [${ROUND}] waiting for ${WAIT_FOR}" | tee -a "${OUT}/progress.log"
+        while [ ! -f "${W_MARK}" ]; do sleep 60; done
+    fi
+fi
 
 cp "${CFG}" "${OUT}/round.env"
 [ -n "${RECORD_CFG}" ] && cp "${RECORD_CFG}" "${OUT}/record_cfg.json"
@@ -102,6 +119,11 @@ if [ "${UPLOAD}" = 1 ] && [ -z "${REUSE_DATASET}" ] && ! done_step upload_datase
 fi
 
 # ---- 3. verify ---------------------------------------------------------------------------------
+if [ "${SKIP_VERIFY}" = 1 ] && ! done_step verify; then
+    log "verify: skipped (SKIP_VERIFY=1; dataset ${DATA_NAME} is verified by its own round)"
+    echo "verify skipped: same dataset as round that recorded ${DATA_NAME}" > "${OUT}/verify.txt"
+    mark verify
+fi
 if ! done_step verify; then
     log "verify: ${SPECS}"
     gen "uv run python scripts/store.py ingest --dataset ${DATA_DIR}" > "${OUT}/ingest.log" 2>&1

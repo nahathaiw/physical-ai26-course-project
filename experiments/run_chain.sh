@@ -14,10 +14,10 @@ for r in "$@"; do [ -f "${ROOT}/experiments/rounds/${r}.env" ] || { echo "missin
 
 CMD="cd '${ROOT}'"
 for r in "$@"; do CMD+=" && bash experiments/run_round.sh ${r}"; done
-CMD+="; echo \"chain finished with exit code \$?\" | tee experiments/results/chain_status.txt; exec bash"
+CMD+="; echo \"chain finished with exit code \$?\" | tee experiments/results/chain_status_${SESSION}.txt; exec bash"
 
 mkdir -p "${ROOT}/experiments/results"
-rm -f "${ROOT}/experiments/results/chain_status.txt"
+rm -f "${ROOT}/experiments/results/chain_status_${SESSION}.txt"
 if tmux has-session -t "${SESSION}" 2>/dev/null; then
     echo "tmux session '${SESSION}' already exists; attach with: tmux attach -t ${SESSION}" >&2
     exit 1
