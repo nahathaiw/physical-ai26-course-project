@@ -42,3 +42,9 @@ stores/*
 # Private external task files
 private_tasks/*
 !private_tasks/.gitkeep
+
+# Group 7 experiment harness: keep only each round's summary in git (logs/figures stay local).
+experiments/results/*
+!experiments/results/*/
+experiments/results/*/*
+!experiments/results/*/summary.md

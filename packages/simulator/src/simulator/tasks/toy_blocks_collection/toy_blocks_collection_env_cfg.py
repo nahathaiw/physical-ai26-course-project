@@ -1,4 +1,6 @@
+import json
 import math
+import os
 
 import isaaclab.sim as sim_utils
 import torch
@@ -28,6 +30,27 @@ from simulator.tasks.template.single_arm_franka_cfg import (
 )
 
 LIVING_OBJECTS_ROOT = ASSETS_ROOT / "scenes" / "living_room" / "objects"
+
+# Group 7 experiment harness: optional JSON file that adjusts the data-collection randomization
+# (Section 5.4.3 of the course spec). Unset -> the shipped defaults below are used unchanged.
+# Only this training-task config reads it; rollout uses eval/ and is never affected. Keys (all optional):
+#   "init_pos":          {"green_block": [x, y, z], ...}             block start centers (env frame, m)
+#   "pose_ranges":       {"green_block": {"x": [lo, hi], "y": [lo, hi]}, ...}  offsets around the center (m)
+#   "min_distance":      0.08                                         min start distance between blocks (m)
+#   "intensity_range":   [lo, hi]                                     rect_light intensity
+#   "color_temperature_range": [lo, hi]                               rect_light color temperature (K)
+#   "reference_weights": {"name": 0.5, "color": 0.5}                  task-text wording mix
+RECORD_CFG_ENV = "TOYBLOCKS_RECORD_CFG"
+
+
+def _load_record_overrides() -> dict:
+    path = os.environ.get(RECORD_CFG_ENV)
+    if not path:
+        return {}
+    with open(path) as f:
+        overrides = json.load(f)
+    print(f"[toy_blocks_collection] {RECORD_CFG_ENV}={path}: {overrides}", flush=True)
+    return overrides
 
 # kujiale table_0000 (self-contained; surface convexHull collider). Origin at the
 # table's vertical center, so z=0.183 sits the top near ~0.364.
@@ -210,38 +233,47 @@ class ToyBlocksCollectionEnvCfg(SingleArmFrankaTaskEnvCfg):
 
         parse_usd_and_create_subassets(LIVING_ROOM_USD_PATH, self)
 
+        overrides = _load_record_overrides()
+        for name, pos in overrides.get("init_pos", {}).items():
+            getattr(self.scene, name).init_state.pos = tuple(pos)
+        pose_ranges = {
+            "green_block": {
+                "x": (-0.05, 0.05),
+                "y": (-0.05, 0.05),
+                "z": (0.0, 0.0),
+            },
+            "blue_block": {
+                "x": (-0.05, 0.05),
+                "y": (-0.05, 0.05),
+                "z": (0.0, 0.0),
+            },
+            "red_block": {
+                "x": (-0.05, 0.05),
+                "y": (-0.05, 0.05),
+                "z": (0.0, 0.0),
+            },
+        }
+        for name, ranges in overrides.get("pose_ranges", {}).items():
+            pose_ranges[name].update({axis: tuple(bounds) for axis, bounds in ranges.items()})
+        if "reference_weights" in overrides:
+            self.reference_weights = dict(overrides["reference_weights"])
+
         domain_randomization(
             self,
             random_options=[
                 # Resample when two blocks land closer than 8 cm (they would overlap).
                 randomize_objects_apart(
-                    pose_ranges={
-                        "green_block": {
-                            "x": (-0.05, 0.05),
-                            "y": (-0.05, 0.05),
-                            "z": (0.0, 0.0),
-                        },
-                        "blue_block": {
-                            "x": (-0.05, 0.05),
-                            "y": (-0.05, 0.05),
-                            "z": (0.0, 0.0),
-                        },
-                        "red_block": {
-                            "x": (-0.05, 0.05),
-                            "y": (-0.05, 0.05),
-                            "z": (0.0, 0.0),
-                        },
-                    },
-                    min_distance=0.08,
+                    pose_ranges=pose_ranges,
+                    min_distance=overrides.get("min_distance", 0.08),
                 ),
                 # The scene's RectLight, the light the evaluation files randomize. Choose the ranges your data
                 # should cover; the evaluation files use intensity 2500-8000 and 3000-6500 K.
                 randomize_light_conditions(
                     "rect_light",
-                    intensity_range=(4500.0, 5500.0),
+                    intensity_range=tuple(overrides.get("intensity_range", (4500.0, 5500.0))),
                     color_variation=0.0,
                     textures=[],
-                    color_temperature_range=(5300.0, 5900.0),
+                    color_temperature_range=tuple(overrides.get("color_temperature_range", (5300.0, 5900.0))),
                 ),
                 choose_object_reference_forms(self.reference_weights),
             ],

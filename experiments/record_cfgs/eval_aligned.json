@@ -1,0 +1,16 @@
+{
+  "init_pos": {
+    "green_block": [3.45, 0.82, 0.45],
+    "blue_block":  [3.33, 0.82, 0.45],
+    "red_block":   [3.39, 0.72, 0.45]
+  },
+  "pose_ranges": {
+    "green_block": {"x": [-0.04, 0.04], "y": [-0.04, 0.04]},
+    "blue_block":  {"x": [-0.04, 0.04], "y": [-0.04, 0.04]},
+    "red_block":   {"x": [-0.04, 0.04], "y": [-0.04, 0.04]}
+  },
+  "min_distance": 0.08,
+  "intensity_range": [2500.0, 8000.0],
+  "color_temperature_range": [3000.0, 6500.0],
+  "reference_weights": {"name": 0.5, "color": 0.5}
+}

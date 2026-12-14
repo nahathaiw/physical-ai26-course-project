@@ -1,0 +1,143 @@
+# Project Log: Group 7, Robot Learning from Evaluation Feedback
+
+Task: **Toy Blocks Collection** (`HCIS-ToyBlocksCollection-SingleArm-v0`)
+Machine: shared lab machine `fawkes`, user `proj_avatar`
+Repo: fork `https://github.com/nahathaiw/physical-ai26-course-project` (`origin`), course repo `HCIS-Lab/physical-ai26-course-project` (`upstream`, fetch only)
+
+Newest entries at the bottom. Times are local (Taiwan, UTC+8).
+
+---
+
+## Machine summary
+
+| Item | Value |
+|---|---|
+| OS | Ubuntu 24.04.3 LTS, glibc 2.39 |
+| CPU / RAM | Intel i5-14400F (16 threads), 62 GB |
+| GPU | 1× NVIDIA RTX 5090, 32 GB, driver 595.112.07 |
+| Disk | 3.7 TB shared by all users, ~2.5 TB free |
+| Users | 14 accounts share this machine and GPU. Check `nvidia-smi` before long jobs. |
+| Display | No desktop session (login screen only). Over SSH, Isaac Sim runs `--headless` only. |
+| sudo | Not available to us |
+
+---
+
+## 2026-12-15
+
+### Setup
+
+- Deleted the old project folder (a clean clone of the course repo with no local work) and re-cloned our fork.
+- `make install-gen` → `.venv` (general environment: training, verification). ✅
+- `make install-sim` → `.venv-sim` (Isaac Sim 5.1.0, Python 3.11). ✅
+- `make test`: 135 passed, 1 failed.
+  - `tests/test_rollout_comparison.py::test_rollout_writes_log_after_each_reset` fails because the test looks for exact text in `scripts/rollout.py` that the course authors' later commits changed. Stale course test; safe to ignore.
+
+### Fix: video decoding for training (torchcodec / FFmpeg)
+
+- Problem: LeRobot decodes dataset videos with `torchcodec`, which needs FFmpeg *shared libraries*. The machine only has a static `ffmpeg` binary (`~/.local/bin/ffmpeg`), and we have no sudo.
+- Fix: installed FFmpeg 7 libraries into a user conda env `~/.conda/envs/ffmpeg7`, and made only `.venv` load them at Python startup:
+  - `.venv/lib/python3.11/site-packages/_ffmpeg7_preload.py`
+  - `.venv/lib/python3.11/site-packages/zz_ffmpeg7_preload.pth`
+- Rejected alternative: a global `LD_LIBRARY_PATH` in `~/.bashrc`. That conda folder also contains GL/EGL/Vulkan/libstdc++/libtbb copies that could break Isaac Sim.
+- ⚠️ If `.venv` is ever deleted and reinstalled, these two files must be recreated.
+
+### Accounts
+
+- Hugging Face: logged in as **Nahathaiwong** with a **Write** token (`fawkes-physicalai-proj-yay`). The first token was fine-grained read-only and could not upload.
+- `export HF_USER=Nahathaiwong` added to `~/.bashrc`.
+- Weights & Biases: logged in as **nahathaiw** (entity `nahathaiw-sigma`).
+
+### Course hotfix announcement (joint damping, seeding, re-render)
+
+- Checked: our fork already contains the hotfix (local = origin = upstream = `60e3e6e`). Nothing to merge.
+- Verified in code: `use_joint_position_actions()` sets damping 10 via `set_franka_joint_damping(...)` and `num_rerenders_on_reset = 5` (`packages/simulator/src/simulator/tasks/template/single_arm_franka_cfg.py:258,260`).
+- Reminder: custom state machines must NOT call `write_joint_damping_to_sim` / `write_joint_stiffness_to_sim`.
+
+### Task choice
+
+- Chose **Toy Blocks Collection**. It's the most interesting task with the richest failure analysis (3 objects, a basket, color vs. shape wording). Cost: 60 s episodes, the hardest of the three.
+
+### Problem: Isaac Sim 5.1.0 crashes on this machine
+
+- Test: `generate.py`, 3 demos, headless → segfault (exit 139) ~7 s after start, before the task loads.
+- A bare `SimulationApp({"headless": True})` crashes the same way, so the course code is not the cause.
+- Crash location: `librtx.scenedb.plugin.so` (`carbOnPluginStartup`) during RTX renderer init.
+- Cause: known Isaac Sim **5.1.0** bug on Blackwell GPUs (RTX 50-series) with the 595 driver branch. Maintainer: "a 5.1.0-specific issue … Isaac Sim 6.0.0 is the fix". The validated driver for 5.1 is 580.65.06.
+  - https://github.com/isaac-sim/IsaacSim/issues/677
+  - https://github.com/isaac-sim/IsaacSim/issues/912
+- Options considered:
+  1. GlowsAI for simulation and this machine for training (course-supported). **Waiting for GlowsAI credentials.**
+  2. Downgrade the driver to 580. Needs an admin and affects all 14 users. Not our call.
+  3. Isaac Sim 6.0. Not the course's pinned version, so we need TA approval for graded work. **Trying it as an experiment.**
+- Emailed the TAs: GlowsAI credentials not yet received (registered 14 Dec), reported the crash, and asked whether Isaac Sim 6.0 is allowed.
+
+### Experiment: Isaac Sim 6.0 (branch `try-isaacsim6`, local only, not pushed)
+
+Setup, kept fully separate from the course setup:
+- Git branch `try-isaacsim6`. `main`, `.venv` and `.venv-sim` are untouched.
+- New env `.venv-sim6` (in `.git/info/exclude`, so never committed). Python **3.12** (uv-managed; Isaac Sim 6 requires 3.12).
+- Installed:
+  - `isaacsim[all,extscache]==6.0.0` with `--extra-index-url https://pypi.nvidia.com --index-strategy unsafe-best-match`
+  - The course's Isaac Lab 2.3.2 (`isaaclab`, `isaaclab_assets`, `isaaclab_tasks`, editable) + `packages/simulator` (pulls LeIsaac 0.4.0, LeRobot 0.4.4)
+  - Constraints: `isaacsim==6.0.0.0`, `torch==2.10.0`. Override: `numpy==2.3.1` (Isaac Lab 2.3.2 declares `numpy<2`, but Isaac Sim 6 and LeRobot need numpy 2).
+  - Skipped `isaaclab_rl`, `isaaclab_mimic`, `isaaclab_contrib`: not used by the course code or LeIsaac, and `isaaclab_rl` conflicts with LeRobot's `packaging` pin.
+  - Added the other packages from `requirements-sim.txt` that were missing (e.g. `h5py`, `rich`, `hydra-core`, `moviepy`, `timm`, `peft`). Skipped `flash-attn`, `egl-probe`, `hpp-fcl`, `cmeel-tinyxml`, `decord`, `cwevals` and `gunicorn` (heavy builds or not needed).
+- Final versions: isaacsim 6.0.0, isaaclab 2.3.2 (0.54.3), leisaac 0.4.0, lerobot 0.4.4, torch 2.10.0+cu128 (CUDA OK), numpy 2.3.1.
+
+Results:
+- ✅ A bare Isaac Sim 6.0 headless start plus 30 rendered frames runs with **no crash** (5.1 crashed here).
+- ❌ First `generate.py` attempt: `ModuleNotFoundError: No module named 'h5py'` → fixed by installing the missing packages above.
+- ✅ Second `generate.py` attempt (3 demos, headless, seed 0, dataset `Nahathaiwong/toy_blocks_smoketest_sim6`): **3/3 successful episodes**, ~10 min including the first start.
+  - Dataset loads in `.venv` (LeRobot 0.4.4): 3 episodes, 7275 frames at 60 fps, each episode 2425 frames (40.4 s).
+  - Cameras front + wrist at 480×640, state (9,), action (8,). Matches the rollout contract.
+  - Verification columns present: `object_position.{green,blue,red}_block`, `lighting.rect_light`, `object_color.*`, `task_index`.
+  - `scripts/store.py ingest` works on it (3 episodes, objects blue/green/red_block). The test store was deleted afterwards.
+  - Videos: `datasets/Nahathaiwong/toy_blocks_smoketest_sim6/videos/observation.images.{front,wrist}/chunk-000/file-000.mp4` (all episodes in one file per camera).
+  - Log noise: one `[Error] omni.physx.tensors.plugin: Failed to get a valid attached USD stage id ... kinematic bodies` at startup. The run still worked; watch whether it matters.
+  - Side file `datasets/dataset.hdf5` (8 KB) is written by `--record` alongside the LeRobot dataset; can be deleted.
+- Note: `uv run` re-syncs `.venv` to `uv.lock` (it reinstalled 2 packages). The torchcodec/FFmpeg preload still works afterwards (checked).
+
+### Problem + fix: training fails on the RTX 5090 (PyTorch build has no Blackwell kernels)
+
+- Test training (ACT, 1000 steps, on the 3 test episodes) failed: `RuntimeError: CUDA error: no kernel image is available for execution on the device`.
+- Cause: the course's training env `.venv` installs `torch==2.7.0` from PyPI, the **CUDA 12.6** build, compiled only up to `sm_90`. The RTX 5090 is `sm_120` (Blackwell). Not related to Isaac Sim; it would block training on any RTX 50-series GPU.
+- Fix (branch `try-isaacsim6`): in `pyproject.toml`, take `torch` and `torchvision` from the official PyTorch **cu128** index (same version 2.7.0, so the course's flash-attn wheel for torch 2.7 still matches), then `uv lock && uv sync`.
+  - `uv.lock` diff: only torch 2.7.0 → 2.7.0+cu128, torchvision → 0.22.0+cu128, and the nvidia-*-cu12 CUDA libraries 12.6 → 12.8.
+  - Checked: GPU kernels run, `flash_attn 2.8.3.post2` imports, torchcodec still decodes video.
+- ✅ Test training then worked: 1000 steps in ~52 s (**~19.4 steps/s**, batch 8). The default 100k steps ≈ 1.5 h on this GPU.
+  - Command: `lerobot-train --dataset.repo_id=Nahathaiwong/toy_blocks_smoketest_sim6 --dataset.root=datasets/Nahathaiwong/toy_blocks_smoketest_sim6 --policy.type=act --policy.device=cuda --policy.chunk_size=100 --policy.n_action_steps=100 --policy.push_to_hub=false --steps=1000 --save_freq=1000 --output_dir=outputs/train/smoketest_act --job_name=smoketest_act --wandb.enable=false`
+  - Checkpoint: `outputs/train/smoketest_act/checkpoints/last/pretrained_model` (test only).
+- Worth telling the TAs: other groups training on RTX 50-series GPUs will hit this too.
+
+**Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
+
+How to run with Isaac Sim 6 (simulator shell):
+```bash
+conda deactivate                      # if (base) is active
+SIM_VENV=$PWD/.venv-sim6 make launch-sim   # same as make launch-sim, but with the Isaac Sim 6 env
+```
+
+How to undo the whole experiment:
+```bash
+git checkout main
+rm -rf .venv-sim6
+git branch -D try-isaacsim6
+```
+
+### Viewing runs
+
+- Headless runs can't be watched live. Recorded episodes are MP4s under `datasets/<HF_USER>/<repo>/videos/` and can be opened directly in VS Code (Remote-SSH).
+- `lerobot-dataset-viz` can serve a web viewer; VS Code forwards the port so it opens on `localhost`.
+- Possible later: Isaac Sim WebRTC livestream (`--livestream 2`, NVIDIA streaming client). Needs a direct network path to `fawkes` (UDP 47998), so it probably only works on campus or VPN. Untested.
+
+---
+
+## Open items
+
+- [x] Smoke test on Isaac Sim 6.0: 3/3 successful, dataset valid.
+- [ ] Test `scripts/rollout.py` on Isaac Sim 6.0 (needs a trained checkpoint, or a tiny test-train first).
+- [ ] TA reply: Isaac Sim 6.0 allowed? GlowsAI credentials?
+- [ ] Delete the test dataset (`datasets/Nahathaiwong/toy_blocks_smoketest_sim6`) and `datasets/dataset.hdf5` once done.
+- [ ] Don't commit `course_spec.pdf` (currently untracked in the repo root).
+- [ ] Fill in `specs/toy_blocks_collection/*.ttl` → `my_specs/` (at least Object Poses).
+- [ ] First real data collection (state machine) once the simulator works.

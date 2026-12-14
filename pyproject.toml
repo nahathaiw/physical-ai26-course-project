@@ -37,6 +37,17 @@ members = ["packages/data_verification"]
 
 [tool.uv.sources]
 data-verification = { workspace = true }
+# CUDA 12.8 builds of torch 2.7.0: the default PyPI wheels (cu126) have no
+# kernels for Blackwell GPUs (RTX 50-series, sm_120), so training fails there
+# with "no kernel image is available". Same torch version, so the flash-attn
+# wheel for torch 2.7 still matches.
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
