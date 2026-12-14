@@ -192,6 +192,12 @@ Results:
 - The short cells are on the edges of the area (red block toward larger x/y, blue toward larger x). Possibly harder grasp positions for the scripted robot. A small targeted top-up could fill them later.
 - 05:47–05:48: training started for r2 (ACT), r3 (Diffusion on r2), r4 (ACT on merged). r1 trains after its upload + verify.
 
+### Training progress (07:50)
+
+- Round 1 verification (course-default data vs our eval-area spec): **NOT met for both specs**, 20 violations shown + 17 more (9 blue, 1 green, 7 light listed): expected, since the default recording area and lighting barely overlap the eval's. This is the baseline's coverage gap.
+- 4 trainings share the GPU (100% util, 27 of 32 GB): ACT r1/r2/r4 at 36–38K of 80K steps (~0.3K steps/min each), Diffusion r3 at 24K. Slower than my estimate (4 jobs instead of 3 on the GPU).
+- Revised: ACT trainings done ~10:15, rollouts r1/r2/r4 ~10:15–10:50; horizon h50 ~11:20, h25 ~11:50; Diffusion faster once alone, done ~11:00, rollout ~11:30. Everything ≈ 12:00, before the 16:00 meeting.
+
 **Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
 
 How to run with Isaac Sim 6 (simulator shell):
