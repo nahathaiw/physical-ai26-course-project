@@ -39,6 +39,7 @@ EVAL_NUM_ENVS=5
 EVAL_SEED=42
 SIM_VENV_PATH="${ROOT}/.venv-sim6"
 UPLOAD=1                 # 1 = push dataset + policy to the Hugging Face Hub
+RECORD_ONLY=0            # 1 = stop after recording + upload + verify (e.g. a top-up dataset)
 SKIP_VERIFY=0            # 1 = skip ingest/verify (e.g. same dataset already verified by another round)
 WAIT_FOR=""              # "<round>:<step>" to wait for first, e.g. "r2_evalaligned:record"
 # shellcheck disable=SC1090
@@ -155,6 +156,14 @@ if ! done_step verify; then
     grep -E 'RESULT|VIOLATION|ERROR' "${OUT}/verify.txt" | head -8 | sed 's/^/  /' | tee -a "${OUT}/progress.log" || true
     rm -rf "${OUT}/figures_verify"; cp -r "${STORE}/figures" "${OUT}/figures_verify" 2>/dev/null || true
     mark verify
+fi
+
+if [ "${RECORD_ONLY}" = 1 ]; then
+    { echo "# Round ${ROUND} (record only)"; echo; echo "- Finished: $(date '+%F %T')"; echo "- Dataset: ${HF_USER}/${DATA_NAME}: $(cat "${OUT}/dataset_stats.txt")";
+      echo; echo '```'; grep -a -E 'Round done' "${OUT}/record.log"; echo '```'; echo; echo '```'; grep -E 'RESULT|VIOLATION|WARNING|ERROR' "${OUT}/verify.txt" | head -30; echo '```'; } > "${OUT}/summary.md"
+    mark compare
+    log "finished (record only): $(cat "${OUT}/dataset_stats.txt")"
+    exit 0
 fi
 
 # ---- 4. train ----------------------------------------------------------------------------------

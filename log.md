@@ -162,6 +162,14 @@ Results:
 - Checked with fake envs: 1 env fell → abort (as before); 8 envs, one fell → continue; all fell → abort.
 - Applies to new recordings only (the running Round 1/2 processes keep the old code). Expected ≈ 35 episodes/h per 8-env process. Worth reporting to the TAs (course script bug with `--num_envs > 1`).
 
+### First batch with the fall-check fix (03:19)
+
+- Top-up recording `r2b_evalaligned_topup` (eval-aligned settings, seed 3, 48 attempts, 8 envs, record + verify only), started 03:04 in tmux `group7-r2b`. It's the first run with the fixed `generate.py`.
+- First batch: **Round done: 5/8 envs succeeded** (envs 0, 2, 3, 4, 5). No whole-batch abort.
+- Conclusion so far: the global fall-abort was part of the problem, but the scripted robot itself also fails ~35–40% with eval-aligned positions (1 batch = small sample).
+- Added a diagnostic to `generate.py` (`_print_failure_details`): for every failed env, it prints each block's offset from the box, or "fell" / "in box". Future recordings only.
+- RAM at 03:19: 36 of 62 GB used (3 recordings in parallel).
+
 **Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
 
 How to run with Isaac Sim 6 (simulator shell):

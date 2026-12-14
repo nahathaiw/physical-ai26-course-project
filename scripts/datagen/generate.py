@@ -200,6 +200,53 @@ def _any_object_fell(env, object_names, z_threshold: float) -> bool:
     return bool(fell.all().item())
 
 
+def _print_failure_details(env, sm, successes) -> None:
+    """Group 7 diagnostic: for each failed env, where each task object ended up.
+
+    Prints the object's offset from the storage box (if the scene has one) and flags objects
+    that fell off the table, e.g.
+    [FAIL] env 3: green_block fell (z=-0.12) | blue_block dx=+0.21 dy=-0.03 dz=+0.00 | red_block in box
+    "in box" uses the state machine's own success ranges when it has them.
+    """
+    try:
+        names = tuple(n for n in getattr(sm, "task_object_names", ()) if n != "storage_box")
+        if not names or all(successes):
+            return
+        origins = env.scene.env_origins
+        box = None
+        try:
+            box = env.scene["storage_box"].data.root_pos_w - origins
+        except KeyError:
+            pass
+        rng = None
+        try:
+            from simulator.datagen.state_machine import toy_blocks_collection as _tb
+            rng = (_tb._SUCCESS_X_RANGE, _tb._SUCCESS_Y_RANGE, _tb._SUCCESS_Z_RANGE)
+        except Exception:
+            pass
+        for i, ok in enumerate(successes):
+            if ok:
+                continue
+            parts = []
+            for name in names:
+                try:
+                    p = env.scene[name].data.root_pos_w[i] - origins[i]
+                except KeyError:
+                    continue
+                if p[2].item() < _FALL_THRESHOLD_Z:
+                    parts.append(f"{name} fell (z={p[2].item():+.2f})")
+                elif box is not None:
+                    d = p - box[i]
+                    inside = rng is not None and all(lo < d[k].item() < hi for k, (lo, hi) in enumerate(rng))
+                    parts.append(f"{name} in box" if inside else
+                                 f"{name} dx={d[0].item():+.2f} dy={d[1].item():+.2f} dz={d[2].item():+.2f}")
+                else:
+                    parts.append(f"{name} at ({p[0].item():.2f}, {p[1].item():.2f}, {p[2].item():.2f})")
+            print(f"[FAIL] env {i}: " + " | ".join(parts))
+    except Exception as e:  # diagnostics must never break recording
+        print(f"[FAIL] details unavailable: {e}")
+
+
 def _on_episode_done(
     env,
     sm,
@@ -230,6 +277,7 @@ def _on_episode_done(
     else:
         print(f"Round done: {sum(successes)}/{env.num_envs} envs succeeded "
               f"(envs {[i for i, ok in enumerate(successes) if ok]}).")
+    _print_failure_details(env, sm, successes)
 
     if start_record_state:
         if args_cli.record:
