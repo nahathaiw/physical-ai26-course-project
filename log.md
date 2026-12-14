@@ -146,6 +146,15 @@ Results:
 - Crash risk estimate tonight: ~20–30% that something crashes at least once (Isaac Sim with many envs, RAM: 62 GB total and one recording process uses ~13 GB). Backup: `experiments/supervise.sh` in tmux `group7-supervisor` retries a stopped round at levels: (1) run alone, (2) alone + half the envs, (3) alone + 1 env. Each retry resumes after the last finished step; an unloadable dataset is moved aside and re-recorded.
 - Expected finish: Round 1 ~6:15, Round 2 ~6:30, Round 3 ~8–9 am (if nothing crashes).
 
+### Observation: the state machine succeeds only ~50% of attempts with 8 parallel envs (02:55)
+
+- At 02:54: Round 1 had 17 episodes saved after ~32 attempts, Round 2 had 11 after ~24. The 1-env (3/3) and 4-env (4/4) tests had 100%.
+- Likely cause, from the code: in `scripts/datagen/generate.py`, the fall check `_any_object_fell` uses `torch.any` over **all envs**. If one env drops a block off the table, the whole lockstep round of 8 is aborted, and the other envs (mid-task) are judged as failures. The docstring says each env is judged on its own, but this check is global. (`check_early_failure` in the state machine also uses `.all()` over envs, but generate.py doesn't call it.)
+- Other cause: genuine scripted-grasp failures (thin bridge/triangle meshes, blocks landing on the box edge).
+- To confirm: per-batch "Round done: k/8" lines (stdout was buffered; they appear when recording ends ~05:00). All-or-nothing batches → global fall-abort; spread-out counts → grasp failures.
+- Effect: only fewer episodes per hour (~50 per 100 attempts); only successful episodes are saved, so data quality is unaffected. Round 2 may not fully meet the coverage spec → a top-up round is likely.
+- Harness: Python output is now unbuffered for future runs (`0ebc88d`).
+
 **Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
 
 How to run with Isaac Sim 6 (simulator shell):
