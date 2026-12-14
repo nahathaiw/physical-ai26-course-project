@@ -155,6 +155,13 @@ Results:
 - Effect: only fewer episodes per hour (~50 per 100 attempts); only successful episodes are saved, so data quality is unaffected. Round 2 may not fully meet the coverage spec → a top-up round is likely.
 - Harness: Python output is now unbuffered for future runs (`0ebc88d`).
 
+### Fix: one dropped block no longer cancels a whole parallel batch (03:05)
+
+- Measured throughput: 1 env ≈ 22 episodes/h (100% success); 8 envs ≈ 19 episodes/h per process (~50% success). With the global fall-abort, parallel recording was no faster.
+- Change in `scripts/datagen/generate.py` (`_any_object_fell`): the round is only cut short when **every** env has a fallen object. An env that dropped a block keeps running and fails the success check at the end of the round on its own. With 1 env, the behavior is unchanged.
+- Checked with fake envs: 1 env fell → abort (as before); 8 envs, one fell → continue; all fell → abort.
+- Applies to new recordings only (the running Round 1/2 processes keep the old code). Expected ≈ 35 episodes/h per 8-env process. Worth reporting to the TAs (course script bug with `--num_envs > 1`).
+
 **Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
 
 How to run with Isaac Sim 6 (simulator shell):

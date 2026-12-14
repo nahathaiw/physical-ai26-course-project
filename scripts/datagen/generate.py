@@ -182,15 +182,22 @@ _FALL_THRESHOLD_Z: float = 0.0
 
 
 def _any_object_fell(env, object_names, z_threshold: float) -> bool:
-    """Return True if any named scene object has root_pos_w.z below z_threshold."""
+    """Return True if every env has a named scene object with root_pos_w.z below z_threshold.
+
+    Group 7 change: with --num_envs > 1 the envs run in lockstep, and the original check
+    (torch.any over all envs) aborted the whole round when a single env dropped a block, so
+    the other envs were judged as failed mid-task. Now the round is only cut short when every
+    env has a fallen object; an env that dropped a block keeps running and fails the success
+    check at the end of the round on its own. With one env this behaves exactly as before.
+    """
+    fell = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
     for name in object_names:
         try:
             obj = env.scene[name]
         except KeyError:
             continue
-        if torch.any(obj.data.root_pos_w[:, 2] < z_threshold).item():
-            return True
-    return False
+        fell |= obj.data.root_pos_w[:, 2] < z_threshold
+    return bool(fell.all().item())
 
 
 def _on_episode_done(
@@ -378,8 +385,8 @@ def main():
                         env, fall_check_object_names, _FALL_THRESHOLD_Z
                     ):
                         print(
-                            "[INFO] Task object fell off the table; aborting this "
-                            "episode and skipping to next."
+                            "[INFO] Task object fell off the table in every env; aborting this "
+                            "round and skipping to next."
                         )
                         sm._episode_done = True
 
