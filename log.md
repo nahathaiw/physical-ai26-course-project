@@ -178,6 +178,20 @@ Results:
 - Second supervisor `group7-supervisor2` covers r4, r2_h50, r2_h25 (same fallback levels).
 - Expected: Round 4 result ~9:30–10:30 (4 trainings share the GPU 5:20–7:00); h50 ~7:45, h25 ~8:15.
 
+### Recording done, verification results (05:46–05:49)
+
+| Dataset | Attempts | Saved | Pose spec (27 cells) | Lighting spec (9 cells) |
+|---|---|---|---|---|
+| r1_baseline (course defaults) | 104 | 88 (85%) | (verify after upload) | |
+| r2_evalaligned | 104 | 73 (70%) | NOT met: 5 cells short (1 blue, 4 red) | **met** |
+| r2b top-up (fixed script) | 48 | 29 (60%) | NOT met (alone, expected) | NOT met |
+| r4 merged (r2 + r2b) | | 102 | NOT met: **3 cells short** (blue x 3.34–3.36 y 0.79–0.81: 1 ep; red 2 cells: 2 eps) | **met** |
+
+- Per-batch results of Round 1 (old script): 6,6,5,8,6,7,6,8,7,6,8,7,8 of 8. Round 2: 5,6,6,6,7,7,7,5,4,4,5,5,6. **Correction:** batches were spread out, not all-or-nothing, so the global fall-abort rarely fired. The earlier "~50%" was a counting artifact (episodes are written to disk with a delay). The fix is still correct, but the real cause of failures is the scripted robot itself, which fails more at the eval-aligned positions (70%) than at the course defaults (85%).
+- Many WARNINGs: our recording samples ±4 cm around each eval center, the spec area is ±3 cm, so episodes in the outer ring don't count toward coverage (by design, slightly wider data).
+- The short cells are on the edges of the area (red block toward larger x/y, blue toward larger x). Possibly harder grasp positions for the scripted robot. A small targeted top-up could fill them later.
+- 05:47–05:48: training started for r2 (ACT), r3 (Diffusion on r2), r4 (ACT on merged). r1 trains after its upload + verify.
+
 **Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
 
 How to run with Isaac Sim 6 (simulator shell):
