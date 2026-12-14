@@ -135,6 +135,17 @@ Results:
 - Both rounds: 100 attempts, 8 parallel recording envs, ACT (chunk 100), 80k steps, batch 8; rollout 50 episodes, 10 envs, seed 42. Datasets and policies are pushed to the Hub as private repos; W&B project `toy_blocks_group7`.
 - r1_baseline: course-default recording, seed 1. r2_evalaligned: `record_cfgs/eval_aligned.json`, seed 2.
 
+### Using the GPU more: rounds in parallel, Round 3, crash backup (02:05–02:12)
+
+- Observation: during recording the GPU sits at ~1–20%. Recording is CPU-bound: one Python process (state machine + IK + per-frame image writing) on ~1 core, and the CPU governor is `powersave` (no sudo to change it). Throughput ≈ 100 attempts in ~2–2.5 h with 8 envs.
+- Fix: run rounds **in parallel** (16 CPU threads, 32 GB GPU):
+  - Round 2 recording started at 02:07 in tmux `group7-r2`, next to Round 1 (`group7`).
+  - New **Round 3** (`r3_evalaligned_diffusion`, tmux `group7-r3`): **Diffusion Policy on Round 2's dataset**. One change vs Round 2 (the policy). Waits for Round 2's verification, then trains alongside Round 2's ACT.
+- Parallel vs serial changes only wall-clock time, not results: fixed 1/60 s simulation steps; same training steps/batch/data; rollout episodes depend only on seed + episode index (course hotfix).
+- Harness additions: per-round lock, `WAIT_FOR`, `SKIP_VERIFY`, fallback overrides, global heavy-step lock (`SERIAL=1` = run alone). The runner file is replaced by rename (never edited in place) so running rounds aren't disturbed.
+- Crash risk estimate tonight: ~20–30% that something crashes at least once (Isaac Sim with many envs, RAM: 62 GB total and one recording process uses ~13 GB). Backup: `experiments/supervise.sh` in tmux `group7-supervisor` retries a stopped round at levels: (1) run alone, (2) alone + half the envs, (3) alone + 1 env. Each retry resumes after the last finished step; an unloadable dataset is moved aside and re-recorded.
+- Expected finish: Round 1 ~6:15, Round 2 ~6:30, Round 3 ~8–9 am (if nothing crashes).
+
 **Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
 
 How to run with Isaac Sim 6 (simulator shell):

@@ -58,3 +58,19 @@ When the variable is unset, the task behaves exactly as shipped. Example (`recor
 - Simulator: `.venv-sim6` (Isaac Sim 6.0, Python 3.12), via `SIM_VENV` + `scripts/sim_env.sh`. Isaac Sim 5.1 crashes on the RTX 5090 + driver 595.
 - Training: `.venv`, with PyTorch 2.7.0 **cu128** (the default cu126 build has no RTX 50-series kernels).
 - The scripts strip conda and stray virtualenvs from the environment before every step.
+
+## Crash backup plan (`supervise.sh`)
+
+Rounds run in parallel to use the GPU (several recordings/trainings at once). If a round's runner stops
+before finishing (crash, out of memory, ...), `supervise.sh` retries it automatically, resuming after
+the last finished step:
+
+| Level | What changes |
+|---|---|
+| 1 | Same settings, but its heavy steps (record/train/rollout) run **alone**: `SERIAL=1` takes an exclusive lock, so no other heavy step runs at the same time |
+| 2 | Alone + half the parallel envs (record 4, rollout 5) |
+| 3 | Alone + one env at a time (record 1, rollout 1), the original slow-but-safe setup |
+
+- A dataset left unloadable by a crash is moved to `<dataset>_broken_<time>` and recorded again from scratch.
+- Parallel or serial only changes wall-clock time, not results: simulation steps are fixed (1/60 s), training uses the same steps/batch/data, and rollout episodes depend only on the seed and episode index.
+- Log: `experiments/results/supervisor.log`. Start: `tmux new-session -d -s group7-supervisor "bash experiments/supervise.sh <rounds...>"`.

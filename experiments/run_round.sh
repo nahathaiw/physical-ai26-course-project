@@ -43,6 +43,10 @@ SKIP_VERIFY=0            # 1 = skip ingest/verify (e.g. same dataset already ver
 WAIT_FOR=""              # "<round>:<step>" to wait for first, e.g. "r2_evalaligned:record"
 # shellcheck disable=SC1090
 source "${CFG}"
+# Fallback overrides (set by supervise.sh after a failure): fewer parallel envs, run alone.
+RECORD_NUM_ENVS="${FALLBACK_RECORD_NUM_ENVS:-${RECORD_NUM_ENVS}}"
+EVAL_NUM_ENVS="${FALLBACK_EVAL_NUM_ENVS:-${EVAL_NUM_ENVS}}"
+SERIAL="${SERIAL:-0}"     # 1 = heavy steps run alone (exclusive GPU lock); 0 = may run in parallel
 DATASET="${DATASET:-toy_blocks_${ROUND}}"
 DATA_NAME="${REUSE_DATASET:-${DATASET}}"
 DATA_DIR="datasets/${HF_USER}/${DATA_NAME}"
@@ -60,6 +64,16 @@ if ! flock -n 9; then
     flock 9
 fi
 
+GLOCK="experiments/results/.heavy.lock"
+exec 8>"${GLOCK}"
+heavy_begin() {
+    if [ "${SERIAL}" = 1 ]; then
+        log "$1: waiting to run alone (SERIAL=1)"; flock -x 8
+    else
+        flock -s 8
+    fi
+}
+heavy_end() { flock -u 8; }
 log() { echo "[$(date '+%F %T')] [${ROUND}] $*" | tee -a "${OUT}/progress.log"; }
 done_step() { [ -f "${OUT}/.done/$1" ]; }
 mark() { date '+%F %T' > "${OUT}/.done/$1"; }
@@ -92,13 +106,22 @@ if [ -n "${REUSE_DATASET}" ]; then
 elif ! done_step record; then
     log "record: ${NUM_DEMOS} attempts, ${RECORD_NUM_ENVS} env(s), seed ${RECORD_SEED}, cfg=${RECORD_CFG:-course defaults}"
     RESUME=""
-    [ -d "${DATA_DIR}" ] && RESUME="--resume"
+    if [ -d "${DATA_DIR}" ]; then
+        if gen "python -c \"from lerobot.datasets.lerobot_dataset import LeRobotDataset as D; D('${HF_USER}/${DATASET}', root='${DATA_DIR}')\"" >/dev/null 2>&1; then
+            RESUME="--resume"; log "record: resuming existing dataset ${DATA_DIR}"
+        else
+            BROKEN="${DATA_DIR}_broken_$(date +%H%M%S)"; mv "${DATA_DIR}" "${BROKEN}"
+            log "record: existing dataset could not be loaded (crash?); moved to ${BROKEN}, recording fresh"
+        fi
+    fi
+    heavy_begin record
     REC_ENV=""
     [ -n "${RECORD_CFG}" ] && REC_ENV="TOYBLOCKS_RECORD_CFG=${ROOT}/${RECORD_CFG}"
     sim "${REC_ENV} python scripts/datagen/generate.py --task ${TASK} --num_demos ${NUM_DEMOS} \
         --num_envs ${RECORD_NUM_ENVS} --seed ${RECORD_SEED} --device cuda --enable_cameras --headless \
         --record --use_lerobot_recorder --lerobot_dataset_repo_id ${HF_USER}/${DATASET} ${RESUME}" \
         > "${OUT}/record.log" 2>&1
+    heavy_end
     grep -a -E 'success\.|\[Data Usage\]' "${OUT}/record.log" | tail -1 | tee -a "${OUT}/progress.log" || true
     mark record
 fi
@@ -138,6 +161,7 @@ fi
 if ! done_step train; then
     log "train: ${POLICY_TYPE}, ${TRAIN_STEPS} steps, batch ${BATCH_SIZE}"
     rm -rf "${TRAIN_DIR}"
+    heavy_begin train
     PUSH="--policy.push_to_hub=false"
     [ "${UPLOAD}" = 1 ] && PUSH="--policy.repo_id=${HF_USER}/${JOB} --policy.private=true"
     gen "lerobot-train --dataset.repo_id=${HF_USER}/${DATA_NAME} --dataset.root=${DATA_DIR} \
@@ -145,6 +169,7 @@ if ! done_step train; then
         --steps=${TRAIN_STEPS} --save_freq=${SAVE_FREQ} --batch_size=${BATCH_SIZE} \
         --output_dir=${TRAIN_DIR} --job_name=${JOB} \
         --wandb.enable=${WANDB:-true} --wandb.project=toy_blocks_group7" > "${OUT}/train.log" 2>&1
+    heavy_end
     grep -a -o 'https://wandb.ai/[^ ]*' "${OUT}/train.log" | head -1 > "${OUT}/wandb_url.txt" || true
     log "train: done, wandb $(cat "${OUT}/wandb_url.txt" 2>/dev/null)"
     mark train
@@ -153,9 +178,11 @@ fi
 # ---- 5. rollout --------------------------------------------------------------------------------
 if ! done_step rollout; then
     log "rollout: ${EVAL_ROUNDS} episodes, ${EVAL_NUM_ENVS} env(s), seed ${EVAL_SEED}"
+    heavy_begin rollout
     sim "python scripts/rollout.py --task=${EVAL_FILE} --policy_type=lerobot-${POLICY_TYPE} \
         --policy_checkpoint_path=${CKPT} --device=cuda --enable_cameras --headless \
         --eval_rounds=${EVAL_ROUNDS} --num_envs=${EVAL_NUM_ENVS} --seed=${EVAL_SEED}" > "${OUT}/rollout.log" 2>&1
+    heavy_end
     grep -a -o 'outputs/rollout/[0-9-]*\.jsonl' "${OUT}/rollout.log" | head -1 > "${OUT}/rollout_log_path.txt"
     cp "$(cat "${OUT}/rollout_log_path.txt")" "${OUT}/rollout.jsonl"
     mark rollout
