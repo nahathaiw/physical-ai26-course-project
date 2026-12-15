@@ -219,6 +219,11 @@ Results:
 - **Diffusion (Round 3) lost:** training finished 80k steps at 11:01, then the Hub push failed (DNS: `Failed to resolve 'huggingface.co'`), lerobot-train exited non-zero, and the supervisor's retry ran `rm -rf` on the training dir. Harness fixed: training pushes are separate with 3 tries and never fail the step; a finished checkpoint (`.train_complete`) is never deleted. Diffusion retraining started 11:34 (≈ 9.5 steps/s → ~14:00, rollout ~14:30).
 - To avoid another GPU OOM, the tests now run one after another next to the Diffusion training: h50 (running) → Round 1 → h25 → r4_rerun. Round 1's config got `WAIT_FOR=r2_h50:rollout`. Supervisors 1 and 2 were replaced by `group7-supervisor3` (r3, r1, h50, h25) and `group7-supervisor4` (r4_rerun).
 
+### Horizon 50 = 0/50; queue reordered (12:39)
+
+- **r2_h50** (Round 2's checkpoint, re-planning every 50 actions instead of 100): **0/50** (every 10-episode batch 0/10). No errors in the log; `--policy_action_horizon` sets ACT's `n_action_steps` and rebuilds the queue as expected. Same model with 100 → 34/50. Hypothesis: a re-plan halfway through a motion doesn't line up with the previous chunk (jerky arm). To confirm: watch a rollout video.
+- Rollouts take ~65 min next to the Diffusion training (not ~25). To get the meeting-critical results first: Round 1 (running) → r4_rerun → h25 (lowest priority). Diffusion's own rollout (~14:00) will run next to r4_rerun (2 rollouts, no training: fits in GPU memory).
+
 **Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
 
 How to run with Isaac Sim 6 (simulator shell):
