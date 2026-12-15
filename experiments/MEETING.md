@@ -11,8 +11,8 @@ Full details: `log.md`; per round: `experiments/results/<round>/summary.md`.
 |---|---|---|---|
 | r1_baseline | ACT, 80k steps | 88 eps, course-default recording area/lighting | **0/50 = 0%** |
 | r2_evalaligned | ACT, 80k steps | 73 eps, recorded in the eval's block areas + lighting | **34/50 = 68%** |
-| r4_evalaligned_merged | ACT, 80k steps | 102 eps = r2 + 29-ep top-up (same settings) | 14/50 = 28% (re-test pending, see below) |
-| r3_evalaligned_diffusion | Diffusion, 80k steps | same as r2 | *pending (~15:00)* |
+| r4_evalaligned_merged | ACT, 80k steps | 102 eps = r2 + 29-ep top-up (same settings) | 14/50 = 28% (re-test alone: 14/50 again) |
+| r3_evalaligned_diffusion | Diffusion, 80k steps | same as r2 | *running: 1/30 so far (final ~14:50)* |
 | r2_h50 | r2's ACT, re-plan every 50 actions (instead of 100) | — | 0/50 = 0% |
 | r2_h25 | r2's ACT, re-plan every 25 actions | — | *pending (~16:00, optional)* |
 
@@ -38,9 +38,12 @@ Datasets and policies are private on the HF Hub under `Nahathaiwong/`.
 
 - **Re-planning more often hurt a lot:** r2's model with `--policy_action_horizon=50` → 0/50 (vs 34/50 at 100).
   Likely a re-plan mid-motion doesn't line up with the previous chunk. To check: watch a rollout video.
+- **Rollouts are reproducible:** re-testing r4's checkpoint alone gave 14/50 again, with the same outcome on 46 of
+  50 episodes. GPU load during testing doesn't change results, so the gaps between rounds are real.
 - **More data was not automatically better:** r4 (102 eps) 28% vs r2 (73 eps) 68%. Not a merge bug (merged
-  frames checked identical). Re-test of r4's checkpoint is running (result ~14:50) to see how reproducible
-  a 50-episode rollout is.
+  frames checked identical) and not test noise (see above). So it comes from training: a different dataset mix /
+  fewer passes over each episode (same 80k steps), or plain ACT seed variance. Next: retrain r2 with another
+  seed to measure the spread.
 - **Scripted demo success:** 85% of attempts at default positions, 70% at eval positions (60% in the top-up).
   The eval area's edge cells are the hardest, and they're the ones still short in coverage.
 

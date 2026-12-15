@@ -229,6 +229,11 @@ Results:
 - **Round 1** (ACT on 88 course-default episodes): **0/50**. Compare: 0/50 eval runs fall in its dataset's pose coverage (0/9 sampled cells per block), lighting 10/50. Headline: baseline 0% vs eval-aligned 68%.
 - `experiments/MEETING.md`: one-page summary for the 16:00 group meeting (pending rows filled in as rounds finish).
 
+### Round 4 re-test = 14/50 again (14:28)
+
+- r4's checkpoint re-tested with less load on the GPU: **14/50**, same outcome as the first test on 46/50 episodes → rollouts are reproducible, GPU load doesn't matter. The r2 (68%) vs r4 (28%) gap comes from training, not testing.
+- Diffusion (r3) rollout at 1/30 after three batches; h25 started 14:27.
+
 **Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
 
 How to run with Isaac Sim 6 (simulator shell):
