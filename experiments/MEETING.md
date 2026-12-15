@@ -12,11 +12,11 @@ Full details: `log.md`; per round: `experiments/results/<round>/summary.md`.
 | r1_baseline | ACT, 80k steps | 88 eps, course-default recording area/lighting | **0/50 = 0%** |
 | r2_evalaligned | ACT, 80k steps | 73 eps, recorded in the eval's block areas + lighting | **34/50 = 68%** |
 | r4_evalaligned_merged | ACT, 80k steps | 102 eps = r2 + 29-ep top-up (same settings) | 14/50 = 28% (re-test alone: 14/50 again) |
-| r3_evalaligned_diffusion | Diffusion, 80k steps | same as r2 | *running: 1/30 so far (final ~14:50)* |
+| r3_evalaligned_diffusion | Diffusion, 80k steps | same as r2 | 1/50 = 2% |
 | r2_h50 | r2's ACT, re-plan every 50 actions (instead of 100) | — | 0/50 = 0% |
-| r2_h25 | r2's ACT, re-plan every 25 actions | — | *pending (~16:00, optional)* |
+| r2_h25 | r2's ACT, re-plan every 25 actions | — | 0/40 so far (final ~15:10) |
 
-W&B (project `toy_blocks_group7`): r1 `v8995i39`, r2 `9753brdg`, r4 `wvr0v6q3`.
+W&B (project `toy_blocks_group7`): r1 `v8995i39`, r2 `9753brdg`, r3 `0r8h75j0`, r4 `wvr0v6q3`.
 Datasets and policies are private on the HF Hub under `Nahathaiwong/`.
 
 ## Why: evaluation feedback (the course loop)
@@ -36,8 +36,10 @@ Datasets and policies are private on the HF Hub under `Nahathaiwong/`.
 
 ## Other findings
 
-- **Re-planning more often hurt a lot:** r2's model with `--policy_action_horizon=50` → 0/50 (vs 34/50 at 100).
+- **Re-planning more often hurt a lot:** r2's model with `--policy_action_horizon=50` → 0/50, 25 → 0/40 so far (vs 34/50 at 100).
   Likely a re-plan mid-motion doesn't line up with the previous chunk. To check: watch a rollout video.
+- **Diffusion Policy (same data as r2) got 1/50.** With 73 episodes and 80k steps (batch 8), Diffusion is far
+  behind ACT (34/50). Diffusion usually needs more training/data; with our time budget, ACT is the policy to keep.
 - **Rollouts are reproducible:** re-testing r4's checkpoint alone gave 14/50 again, with the same outcome on 46 of
   50 episodes. GPU load during testing doesn't change results, so the gaps between rounds are real.
 - **More data was not automatically better:** r4 (102 eps) 28% vs r2 (73 eps) 68%. Not a merge bug (merged

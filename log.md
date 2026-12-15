@@ -234,6 +234,11 @@ Results:
 - r4's checkpoint re-tested with less load on the GPU: **14/50**, same outcome as the first test on 46/50 episodes → rollouts are reproducible, GPU load doesn't matter. The r2 (68%) vs r4 (28%) gap comes from training, not testing.
 - Diffusion (r3) rollout at 1/30 after three batches; h25 started 14:27.
 
+### Round 3 (Diffusion) = 1/50 (14:52)
+
+- Diffusion Policy on Round 2's data (80k steps, batch 8, default config): **1/50 = 2%**, vs ACT 34/50 on the same data. W&B `0r8h75j0`.
+- h25 at 0/40 after 4 batches.
+
 **Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
 
 How to run with Isaac Sim 6 (simulator shell):
