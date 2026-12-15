@@ -198,6 +198,13 @@ Results:
 - 4 trainings share the GPU (100% util, 27 of 32 GB): ACT r1/r2/r4 at 36–38K of 80K steps (~0.3K steps/min each), Diffusion r3 at 24K. Slower than my estimate (4 jobs instead of 3 on the GPU).
 - Revised: ACT trainings done ~10:15, rollouts r1/r2/r4 ~10:15–10:50; horizon h50 ~11:20, h25 ~11:50; Diffusion faster once alone, done ~11:00, rollout ~11:30. Everything ≈ 12:00, before the 16:00 meeting.
 
+### First crash, handled by the supervisor (10:14)
+
+- 10:11–10:15: ACT training finished for r2, r4, r1 (W&B runs `9753brdg`, `wvr0v6q3`, `v8995i39`). All three rollouts (10 envs each, ~10–12 GB GPU each) started at once next to the Diffusion training (~12 GB) → **CUDA out of memory** in r2's and r1's rollouts. r4's rollout survived.
+- The supervisor retried both at level 1 (SERIAL=1: run alone). They wait for r4's rollout to finish, then run one at a time. Training checkpoints are kept, only the rollout reruns.
+- Lesson: GPU memory, not CPU, limits parallel rollouts: at most ~2 rollouts with 10 envs next to one training on 32 GB.
+- Expected: r4 result ~10:45, r1/r2 ~11:10–11:40, h50/h25 ~12:00–12:30, r3 ~12:30.
+
 **Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
 
 How to run with Isaac Sim 6 (simulator shell):
