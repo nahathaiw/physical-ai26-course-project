@@ -239,6 +239,19 @@ Results:
 - Diffusion Policy on Round 2's data (80k steps, batch 8, default config): **1/50 = 2%**, vs ACT 34/50 on the same data. W&B `0r8h75j0`.
 - h25 at 0/40 after 4 batches.
 
+### All rounds finished (15:02)
+
+| Round | Policy / change | Data | Success (50 eps, seed 42) |
+|---|---|---|---|
+| r1_baseline | ACT 80k | 88 eps, course defaults | 0/50 |
+| **r2_evalaligned** | ACT 80k | 73 eps, eval-aligned | **34/50 (68%)** |
+| r4_evalaligned_merged | ACT 80k | 102 eps (r2 + top-up) | 14/50 (re-test 14/50) |
+| r3_evalaligned_diffusion | Diffusion 80k | r2's data | 1/50 |
+| r2_h50 / r2_h25 | r2's ACT, re-plan every 50 / 25 | — | 0/50 / 0/50 |
+
+- Best policy: `outputs/train/r2_evalaligned_act/checkpoints/last/pretrained_model` (HF: `Nahathaiwong/r2_evalaligned_act`, private).
+- All tmux sessions `group7*` closed. Meeting summary: `experiments/MEETING.md`.
+
 **Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
 
 How to run with Isaac Sim 6 (simulator shell):
