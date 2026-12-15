@@ -212,6 +212,13 @@ Results:
 - → Coverage matters: closing the remaining short cells should help. Concrete next step: a small top-up aimed at those cells.
 - **Harness bug fixed:** the success parser counted `"status": "success"`, but rollout.py writes `"succeeded"`, so every result showed 0%. Fixed in `run_round.sh`; `experiments/fix_success.sh` corrects already-finished rounds (r4 corrected; r0_check really was 0/5). Rounds still running use the old file, so tmux `group7-fixsuccess` re-runs the fix every minute.
 
+### Round 2 = 34/50 (68%); Diffusion checkpoint lost and retrained; re-test queued (11:30–11:45)
+
+- **Round 2** (ACT, 73 eval-aligned episodes): **34/50 = 68%** (rerun alone after the 10:14 OOM). Compare: in-distribution 13/24, outside 21/26, so in this round the coverage pattern of Round 4 does **not** repeat. With ~25 runs per group, the in/out split is noisy.
+- Round 2 (68%) vs Round 4 (28%, same kind of data + 29 episodes) is a big gap. Checked the merged dataset: frames, images, actions and timestamps are identical to the sources → not a merge bug. Queued **r4_rerun**: the same Round 4 checkpoint re-tested with only one rollout on the GPU (Round 4's first test ran next to 2 rollouts + a training).
+- **Diffusion (Round 3) lost:** training finished 80k steps at 11:01, then the Hub push failed (DNS: `Failed to resolve 'huggingface.co'`), lerobot-train exited non-zero, and the supervisor's retry ran `rm -rf` on the training dir. Harness fixed: training pushes are separate with 3 tries and never fail the step; a finished checkpoint (`.train_complete`) is never deleted. Diffusion retraining started 11:34 (≈ 9.5 steps/s → ~14:00, rollout ~14:30).
+- To avoid another GPU OOM, the tests now run one after another next to the Diffusion training: h50 (running) → Round 1 → h25 → r4_rerun. Round 1's config got `WAIT_FOR=r2_h50:rollout`. Supervisors 1 and 2 were replaced by `group7-supervisor3` (r3, r1, h50, h25) and `group7-supervisor4` (r4_rerun).
+
 **Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
 
 How to run with Isaac Sim 6 (simulator shell):

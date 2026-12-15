@@ -193,15 +193,32 @@ if [ -n "${POLICY_FROM}" ] && ! done_step train; then
 fi
 if ! done_step train; then
     log "train: ${POLICY_TYPE}, ${TRAIN_STEPS} steps, batch ${BATCH_SIZE}"
-    rm -rf "${TRAIN_DIR}"
+    # Never delete a finished training (lesson of 2026-12-15: a failed Hub push after 80k steps
+    # made the retry wipe a 5-hour checkpoint). Only an unfinished run is started fresh.
+    if [ -d "${CKPT}" ] && [ -f "${TRAIN_DIR}/.train_complete" ]; then
+        log "train: found finished checkpoint ${CKPT}, keeping it"
+    else
+        rm -rf "${TRAIN_DIR}"
+    fi
     heavy_begin train
-    PUSH="--policy.push_to_hub=false"
-    [ "${UPLOAD}" = 1 ] && PUSH="--policy.repo_id=${HF_USER}/${JOB} --policy.private=true"
-    gen "lerobot-train --dataset.repo_id=${HF_USER}/${DATA_NAME} --dataset.root=${DATA_DIR} \
+    PUSH="--policy.push_to_hub=false"   # pushed separately below, so a network error can't fail training
+    [ -f "${TRAIN_DIR}/.train_complete" ] || gen "lerobot-train --dataset.repo_id=${HF_USER}/${DATA_NAME} --dataset.root=${DATA_DIR} \
         --policy.type=${POLICY_TYPE} --policy.device=cuda ${POLICY_ARGS} ${PUSH} \
         --steps=${TRAIN_STEPS} --save_freq=${SAVE_FREQ} --batch_size=${BATCH_SIZE} \
         --output_dir=${TRAIN_DIR} --job_name=${JOB} \
-        --wandb.enable=${WANDB:-true} --wandb.project=toy_blocks_group7" > "${OUT}/train.log" 2>&1
+        --wandb.enable=${WANDB:-true} --wandb.project=toy_blocks_group7" > "${OUT}/train.log" 2>&1 || true
+    if [ -d "${CKPT}" ] && grep -a -q -E "${TRAIN_STEPS}/${TRAIN_STEPS}|End of training" "${OUT}/train.log"; then
+        touch "${TRAIN_DIR}/.train_complete"
+    fi
+    if [ ! -f "${TRAIN_DIR}/.train_complete" ]; then heavy_end; log "train: FAILED (see train.log)"; exit 1; fi
+    if [ "${UPLOAD}" = 1 ]; then
+        for try in 1 2 3; do
+            if gen "hf upload ${HF_USER}/${JOB} ${CKPT} --private" > "${OUT}/upload_policy.log" 2>&1; then
+                log "upload: policy ${HF_USER}/${JOB}"; break
+            fi
+            log "upload: policy push failed (try ${try}), training is kept"; sleep 60
+        done
+    fi
     heavy_end
     grep -a -o 'https://wandb.ai/[^ ]*' "${OUT}/train.log" | head -1 > "${OUT}/wandb_url.txt" || true
     log "train: done, wandb $(cat "${OUT}/wandb_url.txt" 2>/dev/null)"
