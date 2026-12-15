@@ -224,6 +224,11 @@ Results:
 - **r2_h50** (Round 2's checkpoint, re-planning every 50 actions instead of 100): **0/50** (every 10-episode batch 0/10). No errors in the log; `--policy_action_horizon` sets ACT's `n_action_steps` and rebuilds the queue as expected. Same model with 100 → 34/50. Hypothesis: a re-plan halfway through a motion doesn't line up with the previous chunk (jerky arm). To confirm: watch a rollout video.
 - Rollouts take ~65 min next to the Diffusion training (not ~25). To get the meeting-critical results first: Round 1 (running) → r4_rerun → h25 (lowest priority). Diffusion's own rollout (~14:00) will run next to r4_rerun (2 rollouts, no training: fits in GPU memory).
 
+### Round 1 = 0/50; meeting summary drafted (13:45)
+
+- **Round 1** (ACT on 88 course-default episodes): **0/50**. Compare: 0/50 eval runs fall in its dataset's pose coverage (0/9 sampled cells per block), lighting 10/50. Headline: baseline 0% vs eval-aligned 68%.
+- `experiments/MEETING.md`: one-page summary for the 16:00 group meeting (pending rows filled in as rounds finish).
+
 **Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
 
 How to run with Isaac Sim 6 (simulator shell):
