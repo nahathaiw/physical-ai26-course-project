@@ -225,7 +225,7 @@ python3 - "${OUT}/rollout.jsonl" <<'EOF' | tee "${OUT}/success_rate.txt" | sed '
 import json, sys
 eps = [json.loads(l) for l in open(sys.argv[1]) if '"episode"' in l]
 eps = [e for e in eps if e.get("type") == "episode"]
-ok = sum(e.get("status") == "success" for e in eps)
+ok = sum(e.get("status") in ("succeeded", "success") for e in eps)
 print(f"success {ok}/{len(eps)} = {100*ok/max(len(eps),1):.1f}%")
 EOF
 

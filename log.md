@@ -205,6 +205,13 @@ Results:
 - Lesson: GPU memory, not CPU, limits parallel rollouts: at most ~2 rollouts with 10 envs next to one training on 32 GB.
 - Expected: r4 result ~10:45, r1/r2 ~11:10–11:40, h50/h25 ~12:00–12:30, r3 ~12:30.
 
+### First result: Round 4 = 14/50 (28%) (11:07)
+
+- Round 4 (ACT, 102 eval-aligned episodes, 80k steps): **14/50 = 28%** on the eval file (seed 42).
+- Compare (rollout vs dataset coverage): runs whose block positions are covered by the dataset succeed **12/35 = 34%**, runs outside the covered cells succeed **2/15 = 13%**. Lighting covers 50/50 runs. Per block: covered runs 92% / 100% / 74% (the third, with 2/13 success outside, is where the short edge cells are).
+- → Coverage matters: closing the remaining short cells should help. Concrete next step: a small top-up aimed at those cells.
+- **Harness bug fixed:** the success parser counted `"status": "success"`, but rollout.py writes `"succeeded"`, so every result showed 0%. Fixed in `run_round.sh`; `experiments/fix_success.sh` corrects already-finished rounds (r4 corrected; r0_check really was 0/5). Rounds still running use the old file, so tmux `group7-fixsuccess` re-runs the fix every minute.
+
 **Conclusion:** on this machine, the course pipeline (state-machine recording → LeRobot dataset → verification ingest) works on Isaac Sim 6.0 with the course's Isaac Lab 2.3.2. Still needs the TAs' OK before using 6.0 data for graded results, because the private evaluation runs on 5.1.
 
 How to run with Isaac Sim 6 (simulator shell):
