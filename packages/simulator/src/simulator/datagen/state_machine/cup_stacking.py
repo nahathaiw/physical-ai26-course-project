@@ -40,12 +40,23 @@ _MAX_ROT_DELTA = 0.08
 _IK_DLS_LAMBDA = 0.01
 
 _HOVER_Z_OFFSET = 0.15
-_GRASP_Z_OFFSET = 0.08
+_GRASP_Z_OFFSET = 0.072  # 7.2 cm: grip the cup at the same height everywhere (8 cm gripped near the rim)
 _LIFT_Z_OFFSET = 0.25
 _RELEASE_Z_OFFSET = 0.09
 _GRIPPER_DOWN_ROLL_W = math.pi
 _GRIPPER_DOWN_PITCH_W = 0.0
 _GRIPPER_DOWN_YAW_OFFSET_RANGE = (-0.15, 0.15)
+
+# Phases that end only once the hand has reached its target (within _ARRIVE_TOL), not on time alone:
+# 0 move above the blue cup, 1 approach it, 4 carry it above the pink cup. Far starting positions
+# (the blue cup's corner farthest from the robot) need more time than the fixed phase length; without
+# this the gripper closed 2-5 cm away from the cup. Each may run at most _MAX_WAIT_STEPS extra steps.
+_GATED_PHASES = (0, 1, 4)
+_ARRIVE_TOL = 0.005  # 0.5 cm; at 1 cm the hand was often still moving when the phase ended
+_MAX_WAIT_STEPS = 200
+# Open the gripper at the release height and hold still this many steps before lifting away;
+# opening while lifting dragged the blue cup off the pink cup.
+_RELEASE_HOLD_STEPS = 30
 
 # Same criterion as the graded success term in eval/cup_stacking_eval.py (xy_tolerance 0.02,
 # z_range 0.08-0.10), so only demonstrations that would pass the evaluation are saved.
@@ -131,6 +142,8 @@ class CupStackingStateMachine(StateMachineBase):
         self._gripper_down_yaw_w: torch.Tensor | None = None
         self._gripper_down_yaw_offset_w: torch.Tensor | None = None
         self._event: int = 0
+        self._arrived: bool = False
+        self._wait_steps: int = 0
         self._events_dt = [
             160,  # Phase 0: Move above the blue cup
             80,  # Phase 1: Approach down to the blue cup
@@ -138,7 +151,7 @@ class CupStackingStateMachine(StateMachineBase):
             100,  # Phase 3: Lift blue cup upward
             120,  # Phase 4: Move blue cup above the pink cup
             40,  # Phase 5: Lower/place and release
-            80,  # Phase 6: Move up and away
+            80 + _RELEASE_HOLD_STEPS,  # Phase 6: Open the gripper in place, then move up and away
         ]
 
     # ------------------------------------------------------------------
@@ -232,6 +245,8 @@ class CupStackingStateMachine(StateMachineBase):
         else:
             target_pos_w, gripper_cmd = self._phase_lift_away(pink_cup_pos_w, num_envs, device)
 
+        hand_to_target = torch.linalg.norm(self._ee_pos_w(robot) - target_pos_w, dim=-1)
+        self._arrived = bool((hand_to_target <= _ARRIVE_TOL).all().item())
         return self._joint_position_franka_action(env, target_pos_w, target_quat_w, gripper_cmd)
 
     def _phase_move_above_target(self, blue_cup_pos_w, num_envs, device):
@@ -271,12 +286,24 @@ class CupStackingStateMachine(StateMachineBase):
 
     def _phase_lift_away(self, pink_cup_pos_w, num_envs, device):
         target_pos_w = pink_cup_pos_w.clone()
-        target_pos_w[:, 2] += _LIFT_Z_OFFSET
+        if self._step_count < _RELEASE_HOLD_STEPS:
+            target_pos_w[:, 2] += _RELEASE_Z_OFFSET  # open in place first
+        else:
+            target_pos_w[:, 2] += _LIFT_Z_OFFSET
         return target_pos_w, _constant_gripper(num_envs, device, _GRIPPER_OPEN)
 
     def advance(self) -> None:
         """Advance the scripted timeline."""
         if self._episode_done:
+            return
+
+        if (
+            self._event in _GATED_PHASES
+            and self._step_count + 1 >= self._events_dt[self._event]
+            and not self._arrived
+            and self._wait_steps < _MAX_WAIT_STEPS
+        ):
+            self._wait_steps += 1  # hold the last step of the phase until the hand arrives
             return
 
         self._step_count += 1
@@ -285,6 +312,8 @@ class CupStackingStateMachine(StateMachineBase):
 
         self._event += 1
         self._step_count = 0
+        self._wait_steps = 0
+        self._arrived = False
         if self._event >= len(self._events_dt):
             self._episode_done = True
 
@@ -293,6 +322,8 @@ class CupStackingStateMachine(StateMachineBase):
         self._step_count = 0
         self._episode_done = False
         self._event = 0
+        self._arrived = False
+        self._wait_steps = 0
         self._initial_ee_pos_w = None
         self._home_start_pos = None
         self._blue_lift_target_w = None
