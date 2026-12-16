@@ -1,0 +1,140 @@
+# Cup Stacking — work log
+
+Group 7, task `HCIS-CupStacking-SingleArm-v0`. Times are UTC (Taiwan = UTC+8).
+Hugging Face uploads from this machine are made by the account logged in here (`Nahathaiwong`),
+whoever runs the command.
+
+## Summary
+
+| | r1 | r2 (first part) |
+|---|---|---|
+| Script | original state machine | fixed state machine, commit `e78c30d` |
+| Attempts → episodes | 200 → 104 (52%) | 111 → 101 (91%) |
+| Seed | 100 | 200 |
+| Every episode ends correctly stacked | 104 / 104 | 101 / 101 |
+| Blue cup start cells covered (≥ 3 each) | 13 / 16 — far corner has **0** | 12 / 16 — corner has 29; 4 cells have 1–2 |
+| Pink cup start cells covered | 16 / 16 | 14 / 16 (2 cells have 1–2) |
+| Lighting / task wording coverage | met / met | met / met |
+| Hugging Face (private) | `physicalAIgroup7/cup_stacking_r1` | `physicalAIgroup7/cup_stacking_r2` |
+
+Recommendation: train on r2. Next step is the overnight run below.
+
+---
+
+## 2026-12-15
+
+- **13:39** Pulled the course spec PDF (`9b37170`).
+- **14:08** Commit `5003f40`: Toy Blocks collection config aligned with the evaluation (group task at the time).
+  Toy Blocks was later dropped in favour of Cup Stacking; this commit is now unused.
+- **14:23** Commit `9d8c77f` by Aryan (pulled here at 14:25): cup stacking collection aligned with the evaluation —
+  cup start ranges ±0.11 m around the evaluation start positions (evaluation uses ±0.10 m), lighting
+  2500–8000 / 3000–6500 K, name/color task wording 50/50, a demonstration is kept only if it meets the
+  graded success check (blue cup within 2 cm in x and y, 8–10 cm above the pink cup), and filled-in specs
+  in `my_specs/cup_stacking/`.
+- **~14:45–16:02** Toy Blocks recordings on this machine (`toyblocks_test`, two keyboard teleop sessions).
+  None produced a usable episode: the teleop sessions never pressed **N** (save), and the test run
+  was killed without Ctrl+C, so its data file was never finished.
+
+## 2026-12-16
+
+### r1 recording (original script)
+
+- **05:43–10:22** `scripts/datagen/generate.py`, 200 attempts, seed 100 → **104 episodes** (96 failed).
+  Log: `outputs/logs/cup_stacking_r1_record.log`.
+- **11:06** Uploaded to Hugging Face: `physicalAIgroup7/cup_stacking_r1` (private), 104 episodes, 61,880 frames.
+- Coverage check (`scripts/store.py verify` with the 3 specs in `my_specs/cup_stacking/`):
+  lighting 9/9, wording met, pink cup 16/16, **blue cup 13/16**. The three cells at the far corner
+  (x 8.80–8.90, y 6.48–6.58) had **0 episodes**, because the script almost always failed there.
+
+### Finding the cause (no data recorded)
+
+Ran the script with extra per-step logging, 20 attempts per test, seed 7.
+
+| Test | Blue cup start | Success |
+|---|---|---|
+| Original script | far corner | **1 / 20** |
+| Original script | right side, near the robot | **20 / 20** |
+
+Cause: every step of the original script had a **fixed number of frames** and never checked that the arm
+had arrived. The corner is the farthest point from the robot, so the arm was still 2–5 cm away when the
+gripper closed: too high and off-centre. The fingers caught the rim or missed (only 3/20 cups were lifted).
+The arm never hit a joint limit, so the fixed hand angle was not the problem.
+
+### Fixing the script (tested on a copy first, corner, seed 7, 20 attempts each)
+
+| Version | Corner success |
+|---|---|
+| Original | 1 / 20 |
+| Wait until the hand arrives (1 cm) before moving above / approaching the cup | 7 / 20 — every cup now picked up, but placing failed |
+| + also wait during lowering onto the pink cup | **0 / 20** — the hand can't reach that target with the cup in hand, so it pushed the stack over. Dropped. |
+| Wait on move above, approach and carry (1 cm) | 8 / 20 |
+| + grip at 7.2 cm instead of 8 cm, + open the gripper and hold 30 steps before lifting | 12 / 20 |
+| **+ arrival tolerance 0.5 cm instead of 1 cm (final)** | **20 / 20** |
+
+Final version over the whole area (real script, seed 11): **19 / 20**.
+
+- **16:30** Commit `e78c30d`, pushed to the group repo:
+  *"Cup stacking datagen: wait for arrival before grasp/place, fix grasp and release"*.
+  File: `packages/simulator/src/simulator/datagen/state_machine/cup_stacking.py`.
+  1. Steps 0, 1 and 4 (move above the blue cup, approach it, carry it above the pink cup) end only when
+     the hand is within **0.5 cm** of its target, with at most 200 extra frames each.
+  2. Grip height **7.2 cm** (was 8 cm).
+  3. Open the gripper in place and **hold 30 frames** before lifting away (last step 80 → 110 frames).
+  Nothing else changed (success check, task config, data format). Episodes are a bit longer: 11–15 s, against about 10 s before.
+
+### r2 recording, first part (fixed script)
+
+- **14:47–18:08** Same command as r1 with seed 200, 300 attempts planned, stopped with Ctrl+C at
+  100 episodes as a checkpoint. **111 attempts → 101 episodes** (failures at attempts
+  12, 16, 26, 46, 56, 72, 82, 89, 93, 99). Log: `outputs/logs/cup_stacking_r2_record.log`.
+- Checkpoint checks:
+  - 101 episodes, 73,199 frames; data, metadata and videos consistent; no missing values.
+  - **101 / 101** episodes end correctly stacked (worst offset 1.89 cm; median 0.60 cm, against 0.93 cm in r1).
+  - Coverage: lighting 9/9, wording met (59 name / 42 color), **blue cup 12/16, pink cup 14/16**.
+    The old corner now has 29 episodes. The short cells have 1–2 episodes each and are scattered,
+    including near the robot. This is sampling, not script failures: only 84 of 101 episodes start inside
+    the evaluation area because collection uses ±0.11 m.
+  - Coverage figures: `stores/cup_stacking_r2/figures/`.
+- **18:18** Uploaded to Hugging Face: `physicalAIgroup7/cup_stacking_r2` (private), commit message
+  *"r2 part 1: 101 episodes (108 attempts, seed 200), cup stacking, fixed datagen script e78c30d"*.
+  The commit message says 108 attempts. That was the log count at upload time; the full log shows 111.
+
+### Failure check of the fixed script (no data recorded)
+
+- 60 attempts over the full collection area (±0.11 m), seed 300: **58 / 60 (97%)**.
+- Both failures: the stack was correct right before release (≤ 0.5 cm off, 9.65 cm above), then the blue
+  cup got knocked off as the gripper opened. Nothing distinguished them from the 58 successes
+  (cup distance, release height, centring). They started in different places, so they weren't clustered.
+- Decision: **no further script changes.** Failed attempts are never saved, so they only cost time,
+  and there is no cluster that would create a coverage gap.
+
+### Housekeeping
+
+- Stopped a Toy Blocks keyboard teleop session that had been idle for about 22 h. It ignored Ctrl+C and the normal
+  shutdown request, so it was force-stopped. It had saved 0 episodes.
+- Deleted all Toy Blocks recordings at the user's request (`datasets/physicalAIgroup7_1/`,
+  `datasets/physicalAIgroup7_2/`, `datasets/physicalAIgroup7/toyblocks_teleop_v1`,
+  `datasets/physicalAIgroup7/toyblocks_test`), freeing about 8 GB. Toy Blocks code and specs are kept.
+
+---
+
+## Next: overnight run (planned, not started)
+
+1. Back up local r2 to `datasets/physicalAIgroup7/cup_stacking_r2_backup_101`.
+2. Continue r2 with `--resume` and a **new seed (201)**. Reusing seed 200 would repeat the same
+   start positions. 300 total attempts (about 199 more), about 6.5 h, expected about 285 episodes in total.
+3. Watcher: stop cleanly (Ctrl+C) if the success rate over the last 30 attempts drops below 80%.
+4. Afterwards: integrity check, final-stack check, coverage check (goal 16/16 for both cups).
+5. Upload as a second commit on `physicalAIgroup7/cup_stacking_r2` **only after the user approves**.
+   The 101-episode version stays in its history.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| Datasets | `datasets/physicalAIgroup7/cup_stacking_r1`, `cup_stacking_r2` |
+| Recording logs | `outputs/logs/cup_stacking_r1_record.log`, `cup_stacking_r2_record.log` |
+| Coverage results and figures | `stores/cup_stacking_r1/`, `stores/cup_stacking_r2/` |
+| Specs | `my_specs/cup_stacking/*.ttl` |
+| Script fix | commit `e78c30d` |
+| Diagnostic test logs | temporary scratch folder only; the numbers are recorded in this file |
