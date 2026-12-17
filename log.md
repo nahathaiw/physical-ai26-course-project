@@ -142,6 +142,43 @@ Final version over the whole area (real script, seed 11): **19 / 20**.
   *"r2 part 2: 293 episodes total (seed 200: 101, seed 201: 192), cup stacking, datagen e78c30d, all coverage specs met"*.
   Hugging Face commit `f7c315ef` (03:14). The 101-episode version stays in the repo history as commit `a6f8424a`
   (download it with `--revision a6f8424a`).
+- Kept the local backup `cup_stacking_r2_backup_101` (776 MB) for now; 29 GB of disk is free.
+
+### Training setup
+
+- Training runs on this machine (RTX 4090, 24 GB), on the local r2 copy (= Hugging Face commit `f7c315ef`).
+- **No system FFmpeg** (installing it needs `sudo`). LeRobot's default video decoder (torchcodec) fails with
+  `Could not load libtorchcodec`. Fix without installing anything: add `--dataset.video_backend=pyav`
+  (PyAV ships its own FFmpeg). Checked first: both cameras decode at 480 × 640, about 0.03 s per sample.
+- Weights & Biases logged in on this machine (account `nahathaiw`, workspace `nahathaiw-sigma`, project `lerobot`).
+- Policy choice: **ACT first** (fits the 4090, trains fast; a 100-action chunk is about 1.7 s of motion at 60 fps).
+  Diffusion Policy is the planned comparison. Task text is not needed (blue always goes on pink), so
+  language-conditioned policies (GR00T, SmolVLA) are left for later.
+
+### ACT test run (`act_r2_smoke`)
+
+- **06:54–06:57** 2,000 steps, batch 8, chunk 100, W&B off. 12 steps/s, 5 GB GPU memory.
+  Loss 11.0 (step 100) → 1.17 (step 2,000). Log: `outputs/logs/act_r2_smoke_train.log`.
+- **06:58–07:03** Rollout, `eval/cup_stacking_eval.py`, 5 episodes, seed 42, headless:
+  **1 / 5 succeeded** (episode 5). Pipeline check only, not a result. About 1 min per episode including startup.
+  Logs: `outputs/logs/act_r2_smoke_rollout.log`, `outputs/rollout/20261217-065930.jsonl`.
+
+### ACT full run (`act_r2_v1`)
+
+- **07:21** Started: ACT, 100,000 steps, batch 8, `chunk_size=100`, `n_action_steps=100`, checkpoint every 20,000
+  steps, PyAV decoder, W&B on (run `dt6ojg4s`: <https://wandb.ai/nahathaiw-sigma/lerobot/runs/dt6ojg4s>).
+  Expected end about 10:00. Log: `outputs/logs/act_r2_v1_train.log`.
+
+```bash
+lerobot-train --dataset.repo_id=physicalAIgroup7/cup_stacking_r2 \
+  --dataset.root=datasets/physicalAIgroup7/cup_stacking_r2 --dataset.video_backend=pyav \
+  --policy.type=act --policy.device=cuda --policy.chunk_size=100 --policy.n_action_steps=100 \
+  --policy.push_to_hub=false --batch_size=8 --steps=100000 --save_freq=20000 --log_freq=100 \
+  --output_dir=outputs/train/act_r2_v1 --job_name=act_r2_v1 --wandb.enable=true
+```
+
+- Step 23,000: loss 0.056.
+- Next: rollout of the checkpoints on 50 episodes each (seed 42), then `store.py compare` with the 3 specs.
 
 ## Where things are
 
@@ -152,4 +189,7 @@ Final version over the whole area (real script, seed 11): **19 / 20**.
 | Coverage results and figures | `stores/cup_stacking_r1/`, `stores/cup_stacking_r2/` |
 | Specs | `my_specs/cup_stacking/*.ttl` |
 | Script fix | commit `e78c30d` |
+| Training runs and checkpoints | `outputs/train/act_r2_smoke/`, `outputs/train/act_r2_v1/` |
+| Training and rollout logs | `outputs/logs/act_r2_*`, `outputs/rollout/*.jsonl` |
+| Loss curves | W&B project `nahathaiw-sigma/lerobot` |
 | Diagnostic test logs | temporary scratch folder only; the numbers are recorded in this file |
