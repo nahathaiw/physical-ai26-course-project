@@ -178,6 +178,10 @@ lerobot-train --dataset.repo_id=physicalAIgroup7/cup_stacking_r2 \
 ```
 
 - Step 23,000: loss 0.056.
+- **08:48** Step 53,800 (54%), about 9 steps/s; new expected end about 10:20. No errors.
+- Considered training Diffusion Policy on the same GPU at the same time: it would fit (ACT uses 5 GB),
+  but would not improve ACT and would slow both down. GR00T would not fit next to ACT.
+  Plan: let ACT finish alone, then train Diffusion Policy afterwards (horizon tuned for 60 fps first).
 - Next: rollout of the checkpoints on 50 episodes each (seed 42), then `store.py compare` with the 3 specs.
 
 ## Where things are
