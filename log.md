@@ -6,18 +6,19 @@ whoever runs the command.
 
 ## Summary
 
-| | r1 | r2 (first part) |
-|---|---|---|
-| Script | original state machine | fixed state machine, commit `e78c30d` |
-| Attempts → episodes | 200 → 104 (52%) | 111 → 101 (91%) |
-| Seed | 100 | 200 |
-| Every episode ends correctly stacked | 104 / 104 | 101 / 101 |
-| Blue cup start cells covered (≥ 3 each) | 13 / 16 — far corner has **0** | 12 / 16 — corner has 29; 4 cells have 1–2 |
-| Pink cup start cells covered | 16 / 16 | 14 / 16 (2 cells have 1–2) |
-| Lighting / task wording coverage | met / met | met / met |
-| Hugging Face (private) | `physicalAIgroup7/cup_stacking_r1` | `physicalAIgroup7/cup_stacking_r2` |
+| | r1 | r2 (first part) | **r2 (full)** |
+|---|---|---|---|
+| Script | original state machine | fixed, commit `e78c30d` | fixed, commit `e78c30d` |
+| Attempts → episodes | 200 → 104 (52%) | 111 → 101 (91%) | 310 → **293** (95%) |
+| Seed | 100 | 200 | 200 + 201 |
+| Every episode ends correctly stacked | 104 / 104 | 101 / 101 | **293 / 293** |
+| Blue cup start cells covered (≥ 3 each) | 13 / 16 — far corner has **0** | 12 / 16 | **16 / 16** |
+| Pink cup start cells covered | 16 / 16 | 14 / 16 | **16 / 16** |
+| Lighting / task wording coverage | met / met | met / met | met / met |
+| All coverage specs met | no | no | **yes** |
+| Hugging Face (private) | `physicalAIgroup7/cup_stacking_r1` | `cup_stacking_r2`, commit 1 | `cup_stacking_r2`, commit 2 |
 
-Recommendation: train on r2. Next step is the overnight run below.
+Recommendation: train on the full r2 (293 episodes).
 
 ---
 
@@ -118,22 +119,36 @@ Final version over the whole area (real script, seed 11): **19 / 20**.
 
 ---
 
-## Next: overnight run (planned, not started)
+### Overnight run (r2 part 2)
 
-1. Back up local r2 to `datasets/physicalAIgroup7/cup_stacking_r2_backup_101`.
-2. Continue r2 with `--resume` and a **new seed (201)**. Reusing seed 200 would repeat the same
-   start positions. 300 total attempts (about 199 more), about 6.5 h, expected about 285 episodes in total.
-3. Watcher: stop cleanly (Ctrl+C) if the success rate over the last 30 attempts drops below 80%.
-4. Afterwards: integrity check, final-stack check, coverage check (goal 16/16 for both cups).
-5. Upload as a second commit on `physicalAIgroup7/cup_stacking_r2` **only after the user approves**.
-   The 101-episode version stays in its history.
+- Backed up the 101-episode r2 to `datasets/physicalAIgroup7/cup_stacking_r2_backup_101`.
+- **18:52 (Dec 16) – 00:45 (Dec 17)** Same script and command with `--resume` and a **new seed (201)**
+  (reusing seed 200 would repeat the same start positions). **199 attempts → 192 episodes (96%)**,
+  no errors. Log: `outputs/logs/cup_stacking_r2_part2_record.log`.
+  Watched by a 5-minute watcher (stop if < 24/30 recent successes; never triggered) and an hourly
+  health check (every hour healthy, 25–39 episodes per hour).
+
+## 2026-12-17
+
+### Full r2 checks
+
+- **293 episodes**, 211,722 frames, 2.2 GB. Data, metadata and 13 video files consistent; no missing values.
+- The first 101 episodes are identical to the backup, so the append didn't change them.
+- No two episodes share a start position, so seed 201 didn't repeat seed 200.
+- **293 / 293** episodes end correctly stacked. Episode length 11–15 s.
+- Coverage (`scripts/store.py verify`, 3 specs): **blue cup 16/16, pink cup 16/16, lighting 9/9,
+  wording 146 name / 147 color: all specs met.** Figures: `stores/cup_stacking_r2/figures/`.
+- Uploaded as the second commit on `physicalAIgroup7/cup_stacking_r2`:
+  *"r2 part 2: 293 episodes total (seed 200: 101, seed 201: 192), cup stacking, datagen e78c30d, all coverage specs met"*.
+  Hugging Face commit `f7c315ef` (03:14). The 101-episode version stays in the repo history as commit `a6f8424a`
+  (download it with `--revision a6f8424a`).
 
 ## Where things are
 
 | What | Where |
 |---|---|
 | Datasets | `datasets/physicalAIgroup7/cup_stacking_r1`, `cup_stacking_r2` |
-| Recording logs | `outputs/logs/cup_stacking_r1_record.log`, `cup_stacking_r2_record.log` |
+| Recording logs | `outputs/logs/cup_stacking_r1_record.log`, `cup_stacking_r2_record.log`, `cup_stacking_r2_part2_record.log` |
 | Coverage results and figures | `stores/cup_stacking_r1/`, `stores/cup_stacking_r2/` |
 | Specs | `my_specs/cup_stacking/*.ttl` |
 | Script fix | commit `e78c30d` |
