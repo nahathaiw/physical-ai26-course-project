@@ -206,7 +206,10 @@ lerobot-train --dataset.repo_id=physicalAIgroup7/cup_stacking_r2 \
   Close starts are about as common in training (14 %) as in the evaluation (16 %), so this looks like a
   harder case for the policy rather than missing data. Not yet confirmed by watching failures.
   (5 of 6 failures had the name wording, but ACT ignores the task text, so that is chance.)
-- Next: rollout of an earlier checkpoint (e.g. 60k) to compare; look at failure episodes with close cups.
+- **13:27** Started three more rollouts in a row (50 episodes, seed 42 each), to finish checking ACT:
+  final checkpoint with `--policy_action_horizon=50` and `=25` (re-plans more often; tests whether running all
+  100 actions open loop causes the close-cup failures), and the 60k checkpoint with the default 100.
+  Runner log: `outputs/logs/act_r2_v1_checks.log`.
 
 ## Where things are
 
