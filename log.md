@@ -189,7 +189,24 @@ lerobot-train --dataset.repo_id=physicalAIgroup7/cup_stacking_r2 \
   Checkpoints at 20k, 40k, 60k, 80k, 100k.
 - **10:16** Rollout of the 100k checkpoint started: 50 episodes, seed 42, headless.
   Log: `outputs/logs/act_r2_v1_100k_rollout.log`.
-- Next: rollout of 1–2 earlier checkpoints, then `store.py compare` with the 3 specs.
+- **10:16–10:38** Rollout of the 100k checkpoint, 50 episodes, seed 42: **44 / 50 = 88 %**.
+  Per-episode log: `outputs/rollout/20261217-101559.jsonl`. (The text log is buffered and stays empty
+  until the end; the `.jsonl` shows progress.)
+- **Compare** (`store.py compare`, 3 specs): the dataset covers **all 50 runs on every axis**
+  (object pose 16/16 cells for both cups, lighting, wording). All 6 failures are in distribution, so
+  the coverage specs do not explain them. Figures: `stores/cup_stacking_r2/figures/compare/`.
+- Failure pattern found by hand, by start distance between the cups:
+
+  | Cup distance | Eval success | Training episodes |
+  |---|---|---|
+  | < 16 cm | **4 / 8** | 40 / 293 (14 %) |
+  | 16–25 cm | 22 / 22 | 123 |
+  | > 25 cm | 18 / 20 | 130 |
+
+  Close starts are about as common in training (14 %) as in the evaluation (16 %), so this looks like a
+  harder case for the policy rather than missing data. Not yet confirmed by watching failures.
+  (5 of 6 failures had the name wording, but ACT ignores the task text, so that is chance.)
+- Next: rollout of an earlier checkpoint (e.g. 60k) to compare; look at failure episodes with close cups.
 
 ## Where things are
 
