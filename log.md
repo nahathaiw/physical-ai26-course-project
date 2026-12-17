@@ -210,6 +210,31 @@ lerobot-train --dataset.repo_id=physicalAIgroup7/cup_stacking_r2 \
   final checkpoint with `--policy_action_horizon=50` and `=25` (re-plans more often; tests whether running all
   100 actions open loop causes the close-cup failures), and the 60k checkpoint with the default 100.
   Runner log: `outputs/logs/act_r2_v1_checks.log`.
+- Results (all 50 episodes, seed 42, same starts; "close" = cups < 16 cm apart at start, 8 runs):
+
+  | Checkpoint | Actions per prediction | Success | Close cups | Other | Rollout log |
+  |---|---|---|---|---|---|
+  | 100k | 100 (trained value) | 44 / 50 = 88 % | 4 / 8 | 40 / 42 | `20261217-101559.jsonl` |
+  | 100k | **50** | **50 / 50 = 100 %** | **8 / 8** | **42 / 42** | `20261217-132802.jsonl` |
+  | 100k | 25 | 28 / 50 = 56 % | 5 / 8 | 23 / 42 | `20261217-134831.jsonl` |
+  | 60k | 100 | 30 / 50 = 60 % | 7 / 8 | 23 / 42 | `20261217-141730.jsonl` |
+
+  - Re-planning every 50 actions (0.83 s) fixes all close-cup failures: the 100-action open-loop chunk was the cause.
+  - Re-planning every 25 is much worse (hypothesis: switching between differently predicted chunks too often
+    makes the arm hesitate; not checked).
+  - Training longer mattered: 60k → 100k went from 60 % to 88 % at the same setting.
+  - Only one seed so far; 100 % needs confirming on other starts before trusting it.
+- **13:27–14:17** Results so far (100k checkpoint, 50 episodes, seed 42, same starts as the 88 % run):
+
+  | Action horizon | Success | < 16 cm | 16–25 cm | > 25 cm | Per-episode log |
+  |---|---|---|---|---|---|
+  | 100 (default) | 44 / 50 = 88 % | 4 / 8 | 22 / 22 | 18 / 20 | `20261217-101559.jsonl` |
+  | **50** | **50 / 50 = 100 %** | 8 / 8 | 22 / 22 | 20 / 20 | `20261217-132802.jsonl` |
+  | 25 | 28 / 50 = 56 % | 5 / 8 | 14 / 22 | 9 / 20 | `20261217-134831.jsonl` |
+
+  Horizon 50 fixes all 6 failures, including the close-cup ones, so running 100 actions open loop was
+  the likely cause. Horizon 25 is much worse everywhere; why is not yet known (not watched). No errors in the logs.
+  60k checkpoint (horizon 100) rollout started 14:17.
 
 ## Where things are
 
