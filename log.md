@@ -182,6 +182,9 @@ lerobot-train --dataset.repo_id=physicalAIgroup7/cup_stacking_r2 \
 - Considered training Diffusion Policy on the same GPU at the same time: it would fit (ACT uses 5 GB),
   but would not improve ACT and would slow both down. GR00T would not fit next to ACT.
   Plan: let ACT finish alone, then train Diffusion Policy afterwards (horizon tuned for 60 fps first).
+- **Work split:** a teammate trains on their own GPU in parallel: Diffusion Policy first (`diffusion_r2_v1`,
+  same r2 at `f7c315ef`, `--policy.horizon=64 --policy.n_action_steps=32`, PyAV decoder), then GR00T (`groot_r2_v1`).
+  Checkpoints go to Hugging Face `physicalAIgroup7/<run>`; all models are evaluated here on 50 episodes, seed 42.
 - Next: rollout of the checkpoints on 50 episodes each (seed 42), then `store.py compare` with the 3 specs.
 
 ## Where things are
