@@ -185,7 +185,11 @@ lerobot-train --dataset.repo_id=physicalAIgroup7/cup_stacking_r2 \
 - **Work split:** a teammate trains on their own GPU in parallel: Diffusion Policy first (`diffusion_r2_v1`,
   same r2 at `f7c315ef`, `--policy.horizon=64 --policy.n_action_steps=32`, PyAV decoder), then GR00T (`groot_r2_v1`).
   Checkpoints go to Hugging Face `physicalAIgroup7/<run>`; all models are evaluated here on 50 episodes, seed 42.
-- Next: rollout of the checkpoints on 50 episodes each (seed 42), then `store.py compare` with the 3 specs.
+- **10:04** Finished: 100,000 steps in 2 h 43 min (10.2 steps/s), final loss **0.031**, no errors.
+  Checkpoints at 20k, 40k, 60k, 80k, 100k.
+- **10:16** Rollout of the 100k checkpoint started: 50 episodes, seed 42, headless.
+  Log: `outputs/logs/act_r2_v1_100k_rollout.log`.
+- Next: rollout of 1–2 earlier checkpoints, then `store.py compare` with the 3 specs.
 
 ## Where things are
 
