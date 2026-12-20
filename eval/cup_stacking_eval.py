@@ -30,8 +30,8 @@ from simulator.tasks.template.single_arm_franka_cfg import (
 
 KITCHEN_OBJECTS_ROOT = ASSETS_ROOT / "scenes" / "kitchen" / "objects"
 
-
 configure_seed(42)
+
 
 @configclass
 class CupStackingEvalSceneCfg(SingleArmFrankaTaskSceneCfg):
@@ -94,9 +94,10 @@ class CupStackingEvalEnvCfg(SingleArmFrankaTaskEnvCfg):
     scene: CupStackingEvalSceneCfg = CupStackingEvalSceneCfg(env_spacing=15.0)  # kitchen is 12.1 m x 7.0 m; envs must not overlap
     observations: SingleArmFrankaObservationsCfg = SingleArmFrankaObservationsCfg()
     terminations: EvalTerminationsCfg = EvalTerminationsCfg()
-    task_description: str = "pick up the blue cup and place it on the pink cup."  # set from the template
+    task_description: str = "pick up the blue cup and place it on the pink cup."
     tracked_object_names: list[str] = ["blue_cup", "pink_cup"]
     recorded_light_names: list[str] = ["rect_light"]
+
     # Object Properties axis (STAR-Gen S-PROP): phrases as in the task configuration; evaluation uses
     # the name form and the color form equally often. The objects never change.
     object_references: dict[str, dict[str, str]] = {
@@ -138,19 +139,23 @@ class CupStackingEvalEnvCfg(SingleArmFrankaTaskEnvCfg):
         domain_randomization(
             self,
             random_options=[
-                # Cups start 20 cm apart; resample when they land closer than 11 cm (they would overlap).
+                # OOD evaluation: shift both cups 1-5 cm beyond
+                # the verified Y-position coverage boundary.
+                # Original Y coverage: [6.38, 6.58] m.
+                # OOD Y range: [6.33, 6.37] m.
+                # Preserve the original X/Z ranges and minimum distance.
                 randomize_objects_apart(
                     pose_ranges={
                         "blue_cup": {
-            "x": (-0.1, 0.1),
-            "y": (-0.1, 0.1),
-            "z": (0.0, 0.0),
-        },
+                            "x": (-0.1, 0.1),
+                            "y": (-0.15, -0.11),
+                            "z": (0.0, 0.0),
+                        },
                         "pink_cup": {
-            "x": (-0.1, 0.1),
-            "y": (-0.1, 0.1),
-            "z": (0.0, 0.0),
-        },
+                            "x": (-0.1, 0.1),
+                            "y": (-0.15, -0.11),
+                            "z": (0.0, 0.0),
+                        },
                     },
                     min_distance=0.11,
                 ),
@@ -165,7 +170,8 @@ class CupStackingEvalEnvCfg(SingleArmFrankaTaskEnvCfg):
             ],
         )
 
-TASK_ID = "Public-CupStacking-Eval-v0"
+
+TASK_ID = "Public-CupStacking-OOD-Eval-v0"
 
 gym.register(
     id=TASK_ID,
