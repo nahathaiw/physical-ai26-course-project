@@ -249,3 +249,96 @@ lerobot-train --dataset.repo_id=physicalAIgroup7/cup_stacking_r2 \
 | Training and rollout logs | `outputs/logs/act_r2_*`, `outputs/rollout/*.jsonl` |
 | Loss curves | W&B project `nahathaiw-sigma/lerobot` |
 | Diagnostic test logs | temporary scratch folder only; the numbers are recorded in this file |
+
+---
+
+## Out-of-Distribution (OOD) Evaluation — 2026-12-18
+
+### Objective
+
+Evaluate the generalization capability of the trained ACT policy
+beyond the verified positional coverage of the r2 dataset.
+
+### Experimental Configuration
+
+| Parameter | Configuration |
+|---|---|
+| Model | ACT r2 |
+| Training checkpoint | 100,000 steps |
+| Action horizon | 50 |
+| Evaluation seed | 42 |
+| Number of trials | 50 |
+| Original Y-offset range | (-0.10, 0.10) m |
+| Modified Y-offset range | (-0.15, -0.11) m |
+| Evaluation file | eval/cup_stacking_ood_eval.py |
+
+Both cups were positioned 1–5 cm outside the original verified
+Y-position coverage. Model weights, lighting settings, X/Z
+randomization settings and success criteria remained unchanged.
+
+### Evaluation Results
+
+| Evaluation | Success | Success Rate |
+|---|---:|---:|
+| In-distribution (ID) | 50/50 | 100% |
+| Out-of-distribution (OOD) | 5/50 | 10% |
+
+The success rate decreased by 90 percentage points under the
+tested OOD conditions.
+
+### Dataset Coverage Verification
+
+| Verification Axis | Covered Trials |
+|---|---:|
+| Blue cup position | 0/50 |
+| Pink cup position | 0/50 |
+| Lighting | 50/50 |
+| Object properties | 50/50 |
+| Combined coverage | 0/50 |
+
+### Positional Boundary Analysis
+
+| Distance Beyond Blue Cup Y Coverage | Success | Success Rate |
+|---|---:|---:|
+| 1–2 cm | 5/13 | 38.5% |
+| 2–3 cm | 0/8 | 0% |
+| 3–4 cm | 0/18 | 0% |
+| 4–5 cm | 0/11 | 0% |
+
+### Findings
+
+- All five successful OOD trials occurred within 1–2 cm of
+  the verified blue cup Y-position boundary.
+- All 37 trials beyond 2 cm failed.
+- Failures occurred across all tested cup separation categories.
+- The results suggest limited spatial generalization beyond
+  the verified training coverage.
+
+### Limitations
+
+Both cups were shifted simultaneously, and physical reachability
+was not independently verified for every tested position.
+The observed positional relationship does not establish a
+definitive causal failure threshold.
+
+### Recommended Improvements
+
+- Extend the verified Y-position range from [6.38, 6.58] m
+  to [6.33, 6.58] m for both cups.
+- Expand the coverage grid from 4 × 4 to 4 × 5 cells,
+  maintaining the existing 5 cm cell size.
+- Collect additional demonstrations in the uncovered region.
+- Retrain and repeat the OOD evaluation.
+
+These improvements are proposed future work.
+
+### Experiment Records
+
+- ID rollout: `outputs/rollout/20261217-132802.jsonl`
+- OOD rollout: `outputs/rollout/20261218-162317.jsonl`
+
+The original OOD rollout log was generated on GlowsAI but is
+currently unavailable because the instance is inaccessible.
+The reported results are preserved in terminal outputs and
+experimental figure screenshots.
+
